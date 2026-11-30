@@ -310,7 +310,7 @@
       </div>
 
       <div class="about">
-        <p class="about__name">Focus · 专注 1.1.1</p>
+        <p class="about__name">Focus · 专注 1.1.2</p>
         <p class="about__desc">无广告 · 无推送 · 无社区 · 全本地存储</p>
       </div>
     </section>
@@ -525,7 +525,7 @@
             </div>
           </div>
         </div>
-        <p class="scan-tip">识别后不会直接写库：结果会先列成一张表，每节的星期、节次、课程、教室都能改，确认无误再导入。</p>
+        <p class="scan-tip">识别后不会直接写库：结果会先列成一张表，课名会自动纠错（去残渣、教室号 110O7→1107），并对照培养方案给出全称/版本建议，确认无误再导入。</p>
       </div>
 
       <!-- 第二步：识别中 -->
@@ -538,6 +538,10 @@
       <!-- 第三步：确认 -->
       <div id="scanResult" hidden>
         <div class="scan-sum" id="scanSum"></div>
+        <div class="scan-fixbar" id="scanFixBar" hidden>
+          <span class="scan-fixbar__txt">识别到的课名有可补全的版本/全称</span>
+          <button class="scan-fixbar__btn" id="scanFixAll" type="button">补全</button>
+        </div>
         <div class="scan-rows" id="scanRows"></div>
         <button class="scan-addrow" id="scanAddRow" type="button">＋ 手动加一节</button>
       </div>
@@ -567,6 +571,7 @@
 <script src="js/store.js"></script>
 <script src="js/tasks.js"></script>
 <script src="js/schedule.js"></script>
+<script src="js/course.js"></script>
 <script src="js/ocr.js"></script>
 <script src="js/todo.js"></script>
 <script src="js/focus.js"></script>

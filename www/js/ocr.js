@@ -518,6 +518,29 @@
     return { title: title.slice(0, 30), place: place.slice(0, 28) };
   }
 
+  /** 组装一行结果：先跑规则纠错，再挂上「补全建议」 */
+  function makeRow(f) {
+    const C = global.Course;
+    const r = {
+      day: f.day, start: f.start, end: f.end, q: f.q,
+      title: f.title || '', place: f.place || '',
+      color: f.color || ''
+    };
+    if (C && r.title) {
+      const fx = C.fixRow(r.title, r.place);
+      r.title = fx.title || r.title;
+      r.place = fx.place || r.place;
+      r.fixes = fx.fixes;
+      r.titleFixes = fx.titleFixes;
+      r.placeFixes = fx.placeFixes;
+      r.rawTitle = fx.rawTitle;
+      r.rawPlace = fx.rawPlace;
+      r.warn = fx.warn;
+      r.sug = fx.sug;
+    }
+    return r;
+  }
+
   async function analyzeBlocks(canvas, blobs, onProgress) {
     const H = canvas.height;
     const col = fitColumns(blobs);
@@ -627,7 +650,7 @@
       if (e - s > 300) e = s + PERIOD_MIN;        // 防串行
 
       const day = U.clamp(dayOfCol[b.col] != null ? dayOfCol[b.col] : b.col + dayBase, 0, 6);
-      rows.push({
+      rows.push(makeRow({
         day: day,
         start: s,
         end: Math.min(1440, e),
@@ -635,7 +658,7 @@
         place: place,
         q: 2,
         color: b.color
-      });
+      }));
     }
 
     rows.sort(function (a, b) { return a.day - b.day || a.start - b.start; });
@@ -877,14 +900,14 @@
       }
       if (e <= s) e = s + PERIOD_MIN;
       if (e - s > 240) e = s + PERIOD_MIN;
-      return {
+      return makeRow({
         day: U.clamp((m.col + dayOffset) % 7, 0, 6),
         start: s,
         end: Math.min(1440, e),
         title: m.title,
         place: m.place,
         q: 2
-      };
+      });
     });
 
     rows.sort(function (a, b) { return a.day - b.day || a.start - b.start; });
@@ -1013,6 +1036,43 @@
     }
   }
 
+  /** 一行里附带的「纠错 / 建议」小字区 */
+  function noteHtml(r, i) {
+    const parts = [];
+
+    const tf = (r.titleFixes || []).filter(function (f, k, a) { return a.indexOf(f) === k; });
+    const pf = (r.placeFixes || []).filter(function (f, k, a) { return a.indexOf(f) === k; });
+    if (tf.length || pf.length) {
+      const what = [];
+      if (tf.length) what.push('课名 ' + tf.join('·'));
+      if (pf.length) what.push('教室 ' + pf.join('·'));
+      parts.push('<button class="srow__fix" data-restore="' + i + '" type="button">已纠正 ' +
+        U.escapeHtml(what.join(' / ')) + ' · 还原</button>');
+    }
+    if (r.warn) parts.push('<span class="srow__warn">' + U.escapeHtml(r.warn) + '</span>');
+
+    const s = r.sug;
+    if (s && s.name) {
+      const kindTxt = s.kind === 'alias' ? '简称' : (s.kind === 'fuzzy' ? '疑似' : '补全');
+      parts.push('<span class="srow__sug">' +
+        '<span class="srow__sugtag">' + kindTxt + '</span>' +
+        '<button class="sugbtn" data-sug="' + i + '" type="button">' + U.escapeHtml(s.name) + '</button>' +
+        '</span>');
+    } else if (s && s.ambiguous && s.options && s.options.length > 1) {
+      const C = global.Course;
+      parts.push('<span class="srow__sug">' +
+        '<span class="srow__sugtag">多个版本</span>' +
+        s.options.map(function (n) {
+          return '<button class="sugbtn sugbtn--v" data-ver="' + i + '" data-name="' +
+            U.escapeHtml(n) + '" type="button" title="' + U.escapeHtml(n) + '">' +
+            U.escapeHtml(C ? C.verLabel(n) : n) + '</button>';
+        }).join('') +
+        '</span>');
+    }
+    if (!parts.length) return '';
+    return '<div class="srow__note">' + parts.join('') + '</div>';
+  }
+
   function renderRows() {
     const box = $('#scanRows');
     const sum = $('#scanSum');
@@ -1043,6 +1103,7 @@
           '<input class="srow__title" type="text" data-f="title" maxlength="30" value="' + U.escapeHtml(r.title) + '" placeholder="课程名称">' +
           '<input class="srow__place" type="text" data-f="place" maxlength="28" value="' + U.escapeHtml(r.place || '') + '" placeholder="教室">' +
         '</div>' +
+        noteHtml(r, i) +
         '<div class="srow__q">' +
           U.QUADS.map(function (q) {
             return '<button class="srow__dot q' + q.q + (r.q === q.q ? ' is-on' : '') + '" data-q="' + q.q + '" type="button" title="' + q.name + '"></button>';
@@ -1051,10 +1112,24 @@
         '</div>' +
       '</div>';
     }).join('');
+
     const days = {};
     rows.forEach(function (r) { days[r.day] = 1; });
+    const nSug = rows.filter(function (r) { return r.sug && r.sug.name; }).length;
+    const nFix = rows.filter(function (r) { return r.fixes && r.fixes.length; }).length;
     if (sum) {
-      sum.textContent = '识别到 ' + rows.length + ' 门课 · 覆盖 ' + Object.keys(days).length + ' 天 · 可逐条修改' + hint;
+      sum.textContent = '识别到 ' + rows.length + ' 门课 · 覆盖 ' + Object.keys(days).length + ' 天' +
+        (nFix ? ' · 自动纠正 ' + nFix + ' 条' : '') + ' · 可逐条修改' + hint;
+    }
+    const bar = $('#scanFixBar');
+    const btn = $('#scanFixAll');
+    if (bar && btn) {
+      if (nSug > 0) {
+        bar.hidden = false;
+        btn.textContent = '补全 ' + nSug + ' 条';
+      } else {
+        bar.hidden = true;
+      }
     }
     setStep('result');
   }
@@ -1101,6 +1176,46 @@
         renderRows();
         return;
       }
+      const sug = e.target.closest('[data-sug]');
+      if (sug) {
+        const i = parseInt(sug.dataset.sug, 10);
+        const r = rows[i];
+        if (r && r.sug && r.sug.name) {
+          if (!r.rawTitle) r.rawTitle = r.title;      // 留着原文，方便还原
+          r.title = r.sug.name;
+          r.sug = null;
+          renderRows();
+          U.haptic('light');
+        }
+        return;
+      }
+      const ver = e.target.closest('[data-ver]');
+      if (ver) {
+        const i = parseInt(ver.dataset.ver, 10);
+        const r = rows[i];
+        if (r) {
+          if (!r.rawTitle) r.rawTitle = r.title;
+          r.title = ver.dataset.name;
+          r.sug = null;
+          renderRows();
+          U.haptic('light');
+        }
+        return;
+      }
+      const back = e.target.closest('[data-restore]');
+      if (back) {
+        const i = parseInt(back.dataset.restore, 10);
+        const r = rows[i];
+        if (r) {
+          if (r.rawTitle) r.title = r.rawTitle;
+          if (r.rawPlace) r.place = r.rawPlace;
+          r.rawTitle = ''; r.rawPlace = ''; r.fixes = []; r.titleFixes = []; r.placeFixes = []; r.warn = '';
+          r.sug = global.Course ? global.Course.suggest(r.title) : null;
+          renderRows();
+          U.toast('已还原成识别原文');
+        }
+        return;
+      }
       const q = e.target.closest('[data-q]');
       if (q) {
         const row = q.closest('.srow');
@@ -1114,6 +1229,44 @@
         U.haptic('light');
       }
     });
+
+    // 手改课名 / 教室后，重新算一次建议（离开输入框时，避免打字时被打断）
+    $('#scanRows').addEventListener('change', function (e) {
+      const f = e.target.dataset.f;
+      if (f !== 'title' && f !== 'place') return;
+      const row = e.target.closest('.srow');
+      if (!row) return;
+      const i = parseInt(row.dataset.row, 10);
+      const r = rows[i];
+      if (!r) return;
+      r.fixes = [];
+      r.titleFixes = [];
+      r.placeFixes = [];
+      r.rawTitle = '';
+      r.rawPlace = '';
+      r.warn = '';
+      r.sug = global.Course ? global.Course.suggest(r.title) : null;
+      renderRows();
+    });
+
+    const fixAll = $('#scanFixAll');
+    if (fixAll) {
+      fixAll.addEventListener('click', function () {
+        let n = 0;
+        rows.forEach(function (r) {
+          if (r.sug && r.sug.name) {
+            if (!r.rawTitle) r.rawTitle = r.title;
+            r.title = r.sug.name;
+            r.sug = null;
+            n++;
+          }
+        });
+        if (!n) return;
+        renderRows();
+        U.haptic('success');
+        U.toast('已补全 ' + n + ' 条课名');
+      });
+    }
 
     $('#scanAddRow').addEventListener('click', function () {
       const last = rows[rows.length - 1];
@@ -1163,7 +1316,8 @@
     global.Schedule.setView('week');
     global.Schedule.goToday();
     U.haptic('success');
-    U.toast('已导入 ' + list.length + ' 门课，按周铺到本学期');
+    const pending = rows.filter(function (r) { return r.sug && r.sug.ambiguous; }).length;
+    U.toast('已导入 ' + list.length + ' 门课，按周铺到本学期' + (pending ? '；' + pending + ' 条课名还没选版本' : ''));
   }
 
   global.Ocr = {
