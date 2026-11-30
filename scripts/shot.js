@@ -84,6 +84,13 @@ function makeClient(wsUrl) {
 
     await cli.send('Page.enable');
     await cli.send('Runtime.enable');
+
+    // window.confirm 在无头里会卡住脚本，自动点「确定」
+    cli.on((m) => {
+      if (m.method === 'Page.javascriptDialogOpening') {
+        cli.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+      }
+    });
     await cli.send('Emulation.setDeviceMetricsOverride', {
       width: W, height: H, deviceScaleFactor: 2, mobile: true
     });

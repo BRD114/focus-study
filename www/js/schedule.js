@@ -815,6 +815,7 @@
     render: render,
     openEvent: openEvent,
     goToday: function () { anchor = U.dayKey(); weekScroll = null; render(); },
+    goTo: function (key) { anchor = key || U.dayKey(); weekScroll = null; render(); },
     setView: function (v) { view = v; render(); },
     get view() { return view; },
     get anchor() { return anchor; },

@@ -225,6 +225,18 @@
     changed({ type: 'event:delete', id: id });
   }
 
+  /** 批量删除（课表覆盖导入 / 清理重复课）：只触发一次变更事件 */
+  function deleteEventsBulk(ids) {
+    if (!ids || !ids.length) return 0;
+    const set = {};
+    ids.forEach(function (id) { set[id] = 1; });
+    const before = state.events.length;
+    state.events = state.events.filter(function (e) { return !set[e.id]; });
+    const n = before - state.events.length;
+    if (n) changed({ type: 'event:bulkDelete', count: n });
+    return n;
+  }
+
   function eventOfTask(taskId) {
     return state.events.find(function (e) { return e.taskId === taskId; }) || null;
   }
@@ -524,7 +536,8 @@
     toggleTask: toggleTask, moveTask: moveTask, togglePin: togglePin,
     reorderTask: reorderTask, displayOrder: displayOrder,
     addEvent: addEvent, addEventsBulk: addEventsBulk, updateEvent: updateEvent,
-    deleteEvent: deleteEvent, eventsOn: eventsOn, eventsInRange: eventsInRange,
+    deleteEvent: deleteEvent, deleteEvents: deleteEventsBulk,
+    eventsOn: eventsOn, eventsInRange: eventsInRange,
     eventOnDay: eventOnDay, eventOfTask: eventOfTask, normalizeEvent: normalizeEvent,
     addTodo: addTodo, toggleTodo: toggleTodo, deleteTodo: deleteTodo,
     addGoal: addGoal, stepGoal: stepGoal, archiveGoal: archiveGoal, deleteGoal: deleteGoal,

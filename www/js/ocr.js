@@ -34,6 +34,7 @@
   let worker = null;
   let running = false;
   let lastMode = 'block';
+  let weekOffset = 0;          // 导入目标周：相对本周的偏移（0 = 本周）
 
   /* ========================= 引擎加载 ========================= */
   function loadScript(src) {
@@ -954,6 +955,8 @@
     $('#scanIntro').hidden = name !== 'intro';
     $('#scanRun').hidden = name !== 'run';
     $('#scanResult').hidden = name !== 'result';
+    const wb = $('#scanWeekBar');
+    if (wb) wb.hidden = name === 'run';   // 识别中收起，不占地方
     const back = $('#scanBack'), go = $('#scanGo');
     if (name === 'intro') {
       back.textContent = '取消';
@@ -976,13 +979,99 @@
     if (text) $('#scanStatus').textContent = text;
   }
 
+  /* ------------------- 导入目标周（课表每周不同） ------------------- */
+  function weekStartOf(off) {
+    return U.shiftKey(U.dayKey(U.startOfWeek()), off * 7);
+  }
+  function mdOf(key) {
+    const p = String(key).split('-');
+    return (+p[1]) + '/' + (+p[2]);
+  }
+  function weekRangeText(ws) {
+    return mdOf(ws) + ' – ' + mdOf(U.shiftKey(ws, 6));
+  }
+  /** 落在这周里的课程：不重复的直接比日期；重复的看区间，且星期要对得上 */
+  function coursesInWeek(ws) {
+    const we = U.shiftKey(ws, 6);
+    return (S.events || []).filter(function (e) {
+      if (e.kind !== 'course') return false;
+      if (e.repeat !== 'weekly') return e.date >= ws && e.date <= we;
+      if (e.date > we) return false;
+      if (e.until && e.until < ws) return false;
+      if (e.skip && e.skip.length) {
+        for (let i = 0; i < 7; i++) {
+          if (U.weekdayOf(e.date) === i && (e.skip.indexOf(U.shiftKey(ws, i)) < 0)) return true;
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+  function repeatCourses() {
+    return (S.events || []).filter(function (e) { return e.kind === 'course' && e.repeat === 'weekly'; });
+  }
+  /** 这一周里，只有非重复的课会被本次导入覆盖 */
+  function plainCoursesInWeek(ws) {
+    const we = U.shiftKey(ws, 6);
+    return (S.events || []).filter(function (e) {
+      return e.kind === 'course' && e.repeat !== 'weekly' && e.date >= ws && e.date <= we;
+    });
+  }
+
+  function sumToText() {
+    const ws = weekStartOf(weekOffset);
+    const idx = global.Schedule && global.Schedule.termWeekNo ? global.Schedule.termWeekNo(ws) : 0;
+    return '导入到 ' + (idx ? '第' + idx + '周' : '这一周') + ' · ' + weekRangeText(ws);
+  }
+
+  function renderWeekNav() {
+    const ws = weekStartOf(weekOffset);
+    const idx = global.Schedule && global.Schedule.termWeekNo ? global.Schedule.termWeekNo(ws) : 0;
+    const lab = $('#scanWeekLab'), rng = $('#scanWeekRange');
+    if (lab) {
+      if (idx) lab.textContent = '第' + idx + '周';
+      else if (weekOffset === 0) lab.textContent = '本周';
+      else lab.textContent = weekOffset > 0 ? weekOffset + ' 周后' : (-weekOffset) + ' 周前';
+    }
+    if (rng) rng.textContent = weekRangeText(ws) + (weekOffset === 0 ? '（本周）' : '');
+    const to = $('#scanTo');
+    if (to) to.textContent = sumToText();
+  }
+
+  /** 结果页顶部的「会覆盖 / 重复课」提示 */
+  function renderConflict() {
+    const box = $('#scanConflict');
+    if (!box) return;
+    const ws = weekStartOf(weekOffset);
+    const plain = plainCoursesInWeek(ws);
+    const reps = repeatCourses();
+    const bits = [];
+    if (plain.length) {
+      bits.push('<span class="scan-conflict__txt">这一周已有 <b>' + plain.length + '</b> 节课，导入会覆盖掉它们</span>');
+    }
+    if (reps.length) {
+      bits.push('<span class="scan-conflict__txt">另有 <b>' + reps.length + '</b> 节课设了「每周重复」，会一直铺到学期末</span>' +
+        '<button class="scan-conflict__btn" id="scanDropRepeat" type="button">清掉</button>');
+    }
+    if (!bits.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = bits.join('');
+    box.hidden = false;
+  }
+
   function openWizard() {
     bind();
     rows = [];
     imgEl = null;
     hint = '';
-    $('#scanTermStart').value = S.settings.termStart || U.dayKey(U.startOfWeek());
-    global.Stepper.set($('#scanWeeks'), S.settings.termWeeks || 18);
+    weekOffset = 0;
+    const rep = $('#scanRepeat');
+    if (rep) rep.checked = false;
+    const opts = $('#scanRepeatOpts');
+    if (opts) opts.hidden = true;
+    if ($('#scanTermStart')) $('#scanTermStart').value = S.settings.termStart || weekStartOf(0);
+    if ($('#scanUntil')) $('#scanUntil').value = global.Schedule.termEndKey();
+    renderWeekNav();
+    renderConflict();
     setStep('intro');
     setProgress(0, '准备识别…');
     global.Sheet.open('#scanSheet');
@@ -1118,9 +1207,11 @@
     const nSug = rows.filter(function (r) { return r.sug && r.sug.name; }).length;
     const nFix = rows.filter(function (r) { return r.fixes && r.fixes.length; }).length;
     if (sum) {
-      sum.textContent = '识别到 ' + rows.length + ' 门课 · 覆盖 ' + Object.keys(days).length + ' 天' +
-        (nFix ? ' · 自动纠正 ' + nFix + ' 条' : '') + ' · 可逐条修改' + hint;
+      sum.innerHTML = '识别到 ' + rows.length + ' 节课 · 覆盖 ' + Object.keys(days).length + ' 天' +
+        (nFix ? ' · 自动纠正 ' + nFix + ' 条' : '') + ' · 可逐条修改' + U.escapeHtml(hint) +
+        '<span class="scan-sum__to" id="scanTo">' + sumToText() + '</span>';
     }
+    renderConflict();
     const bar = $('#scanFixBar');
     const btn = $('#scanFixAll');
     if (bar && btn) {
@@ -1139,6 +1230,55 @@
     bound = true;
 
     $('#scanFile').addEventListener('change', onPickFile);
+
+    // 切换导入目标周（结果页也能改，改完冲突提示跟着变）
+    const nav = $('#scanWeekBar');
+    if (nav) {
+      nav.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-wk]');
+        if (!b) return;
+        weekOffset = U.clamp(weekOffset + parseInt(b.dataset.wk, 10), -30, 30);
+        renderWeekNav();
+        renderConflict();
+        U.haptic('light');
+      });
+
+      const rep = $('#scanRepeat');
+      if (rep) {
+        rep.addEventListener('change', function () {
+          const opts = $('#scanRepeatOpts');
+          if (opts) opts.hidden = !rep.checked;
+          if (rep.checked && $('#scanUntil') && !$('#scanUntil').value) {
+            $('#scanUntil').value = global.Schedule.termEndKey();
+          }
+          U.haptic('light');
+        });
+      }
+
+      const ts = $('#scanTermStart');
+      if (ts) {
+        ts.addEventListener('change', function () {
+          if (!ts.value) return;
+          S.setSetting('termStart', ts.value);   // 影响「第 N 周」编号
+          renderWeekNav();
+        });
+      }
+    }
+
+    // 「清掉重复课」：把之前按周铺满学期的课一次性删掉
+    const conflict = $('#scanConflict');
+    if (conflict) {
+      conflict.addEventListener('click', function (e) {
+        if (!e.target.closest('#scanDropRepeat')) return;
+        const ids = repeatCourses().map(function (ev) { return ev.id; });
+        if (!ids.length) return;
+        if (!window.confirm('删掉这 ' + ids.length + ' 节「每周重复」的课？删掉后只保留你逐周导入的课。')) return;
+        S.deleteEvents(ids);
+        renderConflict();
+        U.haptic('success');
+        U.toast('已清掉 ' + ids.length + ' 节重复课');
+      });
+    }
 
     $('#scanBack').addEventListener('click', function () {
       if (step === 'intro') { global.Sheet.close('#scanSheet'); return; }
@@ -1287,37 +1427,49 @@
   }
 
   function confirmImport() {
-    const termStart = $('#scanTermStart').value || U.dayKey(U.startOfWeek());
-    const weeks = parseInt(U.$('.stepper__val', $('#scanWeeks')).textContent, 10) || 18;
-    S.setSetting('termStart', termStart);
-    S.setSetting('termWeeks', weeks);
-    const until = global.Schedule.termEndKey();
-
     const valid = rows.filter(function (r) { return (r.title || '').trim(); });
     if (!valid.length) { U.toast('还没有填课程名'); return; }
 
+    const ws = weekStartOf(weekOffset);
+    const repeat = !!($('#scanRepeat') && $('#scanRepeat').checked);
+    let until = null;
+
+    if (repeat) {
+      const ts = $('#scanTermStart') ? $('#scanTermStart').value : '';
+      if (ts) S.setSetting('termStart', ts);
+      until = ($('#scanUntil') && $('#scanUntil').value) || global.Schedule.termEndKey();
+    }
+
     const list = valid.map(function (r) {
-      const date = U.shiftKey(termStart, U.clamp(r.day, 0, 6));
       return {
         title: r.title.trim(),
         q: r.q,
-        date: date,
+        date: U.shiftKey(ws, U.clamp(r.day, 0, 6)),
         start: r.start,
         end: r.end,
         place: (r.place || '').trim(),
         kind: 'course',
-        repeat: 'weekly',
-        until: until
+        repeat: repeat ? 'weekly' : null,
+        until: repeat ? until : null
       };
     });
+
+    // 同一周重识别 → 覆盖那一周的非重复课，避免同一节课叠成两份
+    const drop = plainCoursesInWeek(ws).map(function (ev) { return ev.id; });
+    if (drop.length) S.deleteEvents(drop);
 
     S.addEventsBulk(list);
     global.Sheet.close('#scanSheet');
     global.Schedule.setView('week');
-    global.Schedule.goToday();
+    global.Schedule.goTo(weekOffset === 0 ? U.dayKey() : U.shiftKey(ws, 2));
     U.haptic('success');
+
+    const idx = global.Schedule.termWeekNo ? global.Schedule.termWeekNo(ws) : 0;
+    const where = (idx ? '第' + idx + '周' : (weekOffset === 0 ? '本周' : '这一周')) + '（' + weekRangeText(ws) + '）';
     const pending = rows.filter(function (r) { return r.sug && r.sug.ambiguous; }).length;
-    U.toast('已导入 ' + list.length + ' 门课，按周铺到本学期' + (pending ? '；' + pending + ' 条课名还没选版本' : ''));
+    U.toast('已导入 ' + list.length + ' 节课到' + where +
+      (repeat ? '，每周重复到 ' + until : '') +
+      (pending ? '；' + pending + ' 条课名还没选版本' : ''));
   }
 
   global.Ocr = {

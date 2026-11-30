@@ -310,7 +310,7 @@
       </div>
 
       <div class="about">
-        <p class="about__name">Focus · 专注 1.1.2</p>
+        <p class="about__name">Focus · 专注 1.1.3</p>
         <p class="about__desc">无广告 · 无推送 · 无社区 · 全本地存储</p>
       </div>
     </section>
@@ -500,7 +500,34 @@
     </div>
 
     <div class="sheet__body">
-      <!-- 第一步：选图 + 学期 -->
+      <!-- 导入到哪一周：三步都看得到，随时可改 -->
+      <div class="scan-weekbar" id="scanWeekBar">
+        <div class="scan-week">
+          <button class="scan-week__nav" type="button" data-wk="-1" aria-label="上一周">‹</button>
+          <span class="scan-week__lab">
+            <b id="scanWeekLab">本周</b>
+            <span id="scanWeekRange">—</span>
+          </span>
+          <button class="scan-week__nav" type="button" data-wk="1" aria-label="下一周">›</button>
+        </div>
+        <div class="scan-week__meta">
+          <label class="scan-week__term" for="scanTermStart">
+            <span>学期首周</span>
+            <input class="scan-week__date" id="scanTermStart" type="date">
+          </label>
+          <label class="scan-week__rep" for="scanRepeat">
+            <span>每周都这样</span>
+            <input class="switch switch--sm" type="checkbox" id="scanRepeat">
+          </label>
+        </div>
+        <div class="scan-week__until" id="scanRepeatOpts" hidden>
+          <label for="scanUntil">重复到</label>
+          <input class="scan-week__date" id="scanUntil" type="date">
+        </div>
+        <div class="scan-conflict" id="scanConflict" hidden></div>
+      </div>
+
+      <!-- 第一步：选图 -->
       <div id="scanIntro">
         <label class="scan-pick" for="scanFile">
           <span class="scan-pick__icon">
@@ -513,19 +540,8 @@
         </label>
         <input type="file" id="scanFile" accept="image/*" hidden>
 
-        <div class="scan-term">
-          <div class="field-row">
-            <label class="field-label" for="scanTermStart">学期第一周周一</label>
-            <input class="field field--date" id="scanTermStart" type="date">
-          </div>
-          <div class="field-row">
-            <span class="field-label">学期周数</span>
-            <div class="stepper" id="scanWeeks" data-min="8" data-max="30" data-step="1">
-              <button data-act="dec" type="button">−</button><span class="stepper__val">18</span><button data-act="inc" type="button">+</button>
-            </div>
-          </div>
-        </div>
-        <p class="scan-tip">识别后不会直接写库：结果会先列成一张表，课名会自动纠错（去残渣、教室号 110O7→1107），并对照培养方案给出全称/版本建议，确认无误再导入。</p>
+        <p class="scan-tip">只写进上面标出的那一周（周一到周日），不会铺满整学期 —— 每周课表不一样，就每周截一次图。同一周重复导入会覆盖那一周的课。</p>
+        <p class="scan-tip">识别结果先列成一张表，课名会自动纠错（去残渣、教室号 110O7→1107），并对照培养方案给出全称/版本建议，确认无误再导入。</p>
       </div>
 
       <!-- 第二步：识别中 -->
