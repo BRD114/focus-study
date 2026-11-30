@@ -1,9 +1,17 @@
 /* =========================================================================
  * ocr.js — 课表截图识别（本机离线）
- *  1) 像素找网格线 → 得到「星期 × 节次」的格子
- *  2) 表头识别星期、左侧栏识别节次时间
- *  3) 逐格 OCR 课程名 / 教室 → 合并同门课跨节 → 可编辑确认
- *  引擎：Tesseract.js（chi_sim），模型与 worker 都在 vendor/ocr，不发网络请求。
+ *
+ * 路线 A（主）：色块分割
+ *   1) 按「近白且低饱和」判背景，从四边泛洪，得到「非背景」连通域
+ *      —— 每个彩色课程块就是一个连通域，块里的白字被封闭在内部也算进来
+ *   2) 用色块坐标拟合网格：列距 = 相邻块左边距的最小间隔，行距 = 左侧节次栏读数
+ *   3) 左侧节次栏整条 OCR 拿「每节开始时间」，表头按列拼一条拿「星期」
+ *   4) 每块整体 OCR（背景色中位数 → 与背景的距离 → Otsu 二值化），
+ *      再按 @ / 方括号把课程名与教室拆开
+ *
+ * 路线 B（兜底）：像素找网格线 → 逐格 OCR，适配没有底色的纯表格截图
+ *
+ * 引擎：Tesseract.js（chi_sim），模型与 worker 都在 vendor/ocr，不发网络请求。
  * ========================================================================= */
 (function (global) {
   'use strict';
@@ -12,6 +20,7 @@
   const S = global.Store;
 
   const OCR_DIR = 'vendor/ocr/';
+  const PERIOD_MIN = 45;
   const DEFAULT_PERIODS = [
     [8 * 60, 8 * 60 + 45], [8 * 60 + 55, 9 * 60 + 40],
     [10 * 60, 10 * 60 + 45], [10 * 60 + 55, 11 * 60 + 40],
@@ -19,10 +28,12 @@
     [16 * 60, 16 * 60 + 45], [16 * 60 + 55, 17 * 60 + 40],
     [19 * 60, 19 * 60 + 45], [19 * 60 + 55, 20 * 60 + 40]
   ];
+  const DAY_CHAR = { 一: 0, 二: 1, 三: 2, 四: 3, 五: 4, 六: 5, 日: 6, 天: 6 };
 
   let enginePromise = null;
   let worker = null;
   let running = false;
+  let lastMode = 'block';
 
   /* ========================= 引擎加载 ========================= */
   function loadScript(src) {
@@ -62,7 +73,589 @@
     return enginePromise;
   }
 
-  /* ========================= 图像 → 网格 ========================= */
+  /* ========================= 小工具 ========================= */
+  function median(arr) {
+    if (!arr || !arr.length) return 0;
+    const s = arr.slice().sort(function (a, b) { return a - b; });
+    return s[Math.floor(s.length / 2)];
+  }
+
+  function cleanText(t) {
+    return String(t || '')
+      .replace(/[|丨¦]/g, '')
+      .replace(/[\s\u3000]+/g, '')
+      .trim();
+  }
+
+  function rgbHex(r, g, b) {
+    const h = function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); };
+    return '#' + h(r) + h(g) + h(b);
+  }
+
+  function prepCanvas(img, maxW) {
+    const s = Math.min(1, maxW / img.naturalWidth);
+    const W = Math.round(img.naturalWidth * s);
+    const H = Math.round(img.naturalHeight * s);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+    return c;
+  }
+
+  function cropToCanvas(src, x, y, w, h, scale, invert) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+    if (invert) {
+      const id = ctx.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < id.data.length; i += 4) {
+        id.data[i] = 255 - id.data[i];
+        id.data[i + 1] = 255 - id.data[i + 1];
+        id.data[i + 2] = 255 - id.data[i + 2];
+      }
+      ctx.putImageData(id, 0, 0);
+    }
+    return c;
+  }
+
+  /* ========================= 路线 A：色块分割 ========================= */
+  /** 背景泛洪 + 连通域，返回原图坐标下的色块矩形 */
+  function detectBlocks(canvas) {
+    const W = canvas.width, H = canvas.height;
+    const step = W >= 900 ? 3 : (W >= 420 ? 2 : 1);
+    const w = Math.max(1, Math.floor(W / step));
+    const h = Math.max(1, Math.floor(H / step));
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tc = tmp.getContext('2d');
+    tc.imageSmoothingEnabled = true;
+    tc.imageSmoothingQuality = 'high';
+    tc.drawImage(canvas, 0, 0, w, h);
+    const px = tc.getImageData(0, 0, w, h).data;
+
+    const bg = new Uint8Array(w * h);
+    let bgCount = 0;
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const sat = mx ? (mx - mn) / mx : 0;
+      if (lum >= 224 && sat <= 0.13) { bg[j] = 1; bgCount++; }
+    }
+    if (bgCount / (w * h) < 0.2) return { ok: false, blobs: [] };   // 不是浅色背景，别硬套
+
+    // 从四边泛洪，标记「外部背景」
+    const out = new Uint8Array(w * h);
+    const stack = new Int32Array(w * h);
+    let sp = 0;
+    function seed(i) { if (bg[i] && !out[i]) { out[i] = 1; stack[sp++] = i; } }
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (sp > 0) {
+      const p = stack[--sp];
+      const x = p - ((p / w) | 0) * w;
+      if (x > 0) seed(p - 1);
+      if (x < w - 1) seed(p + 1);
+      if (p >= w) seed(p - w);
+      if (p + w < w * h) seed(p + w);
+    }
+
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < mask.length; i++) if (!out[i]) mask[i] = 1;
+
+    // 连通域（四邻域，迭代栈）
+    const seen = new Uint8Array(w * h);
+    const st2 = new Int32Array(w * h);
+    const minArea = Math.round(w * h * 0.0025);
+    const raw = [];
+    for (let start = 0; start < w * h; start++) {
+      if (!mask[start] || seen[start]) continue;
+      let top = 0;
+      st2[top++] = start; seen[start] = 1;
+      let minx = w, maxx = -1, miny = h, maxy = -1, n = 0;
+      let sr = 0, sg = 0, sb = 0;
+      while (top > 0) {
+        const p = st2[--top]; n++;
+        const x = p - ((p / w) | 0) * w;
+        const y = (p / w) | 0;
+        if (x < minx) minx = x;
+        if (x > maxx) maxx = x;
+        if (y < miny) miny = y;
+        if (y > maxy) maxy = y;
+        const di = p * 4;
+        sr += px[di]; sg += px[di + 1]; sb += px[di + 2];
+        if (x > 0 && mask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; st2[top++] = p - 1; }
+        if (x < w - 1 && mask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; st2[top++] = p + 1; }
+        if (y > 0 && mask[p - w] && !seen[p - w]) { seen[p - w] = 1; st2[top++] = p - w; }
+        if (y < h - 1 && mask[p + w] && !seen[p + w]) { seen[p + w] = 1; st2[top++] = p + w; }
+      }
+      if (n < minArea) continue;
+      const bw = maxx - minx + 1, bh = maxy - miny + 1;
+      const fill = n / (bw * bh);
+      if (fill < 0.55) continue;   // 不规则形状（文字、图标）不要
+      raw.push({
+        x0: minx * step, y0: miny * step,
+        x1: Math.min(W, (maxx + 1) * step), y1: Math.min(H, (maxy + 1) * step),
+        color: rgbHex(sr / n, sg / n, sb / n)
+      });
+    }
+
+    // 尺寸过滤：排除顶栏、底部导航图标、细长装饰
+    let blobs = raw.filter(function (b) {
+      const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+      return bw >= W * 0.05 && bw <= W * 0.42 &&
+        bh >= H * 0.025 && bh <= H * 0.85 &&
+        bh / bw >= 0.4;
+    });
+    if (blobs.length >= 3) {
+      const hMed = median(blobs.map(function (b) { return b.y1 - b.y0; }));
+      const wMed = median(blobs.map(function (b) { return b.x1 - b.x0; }));
+      blobs = blobs.filter(function (b) {
+        return (b.y1 - b.y0) >= hMed * 0.5 && (b.x1 - b.x0) >= wMed * 0.6;
+      });
+    }
+    blobs.sort(function (a, b) { return a.y0 - b.y0 || a.x0 - b.x0; });
+    return { ok: blobs.length >= 2, blobs: blobs, bgRatio: bgCount / (w * h) };
+  }
+
+  /** 拟合列：返回列距与首列左边界 */
+  function fitColumns(blobs) {
+    const xs = blobs.map(function (b) { return b.x0; }).sort(function (a, b) { return a - b; });
+    const cu = [];
+    xs.forEach(function (v) {
+      if (!cu.length || v - cu[cu.length - 1] > 14) cu.push(v);
+      else cu[cu.length - 1] = Math.round((cu[cu.length - 1] + v) / 2);
+    });
+    const wMed = median(blobs.map(function (b) { return b.x1 - b.x0; }));
+    if (cu.length < 2) return { pitch: 0, minX: cu[0] || 0 };
+
+    // 主估计：最左到最右的跨度 ÷ 跨越的列数（块宽≈列宽，所以列数≈跨度/块宽）
+    const span = cu[cu.length - 1] - cu[0];
+    const k = Math.max(1, Math.round(span / wMed));
+    const cand = [span / k];
+    // 备选：相邻间隔的最小值（连续两列时最准）
+    const diffs = [];
+    for (let i = 1; i < cu.length; i++) diffs.push(cu[i] - cu[i - 1]);
+    const minD = Math.min.apply(null, diffs);
+    for (let j = 1; j <= 4; j++) cand.push(minD / j);
+
+    let best = null, bestErr = 1e9;
+    cand.forEach(function (p) {
+      if (p < wMed * 0.9 || p > wMed * 1.9) return;
+      let err = 0;
+      for (let i = 0; i < cu.length; i++) {
+        const t = (cu[i] - cu[0]) / p;
+        const f = Math.abs(t - Math.round(t));
+        if (f > 0.3) { err = 1e9; break; }
+        err += f;
+      }
+      if (err < bestErr) { bestErr = err; best = p; }
+    });
+    return { pitch: best || 0, minX: cu[0] };
+  }
+
+  /** 从识别结果里摊平行（tesseract.js 不同版本结构不同，这里都兼容一下） */
+  function collectLines(data) {
+    const out = [];
+    if (!data) return out;
+    function walk(node) {
+      if (!node) return;
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (node.text != null && node.bbox) out.push({ text: node.text, box: node.bbox });
+      if (node.lines) walk(node.lines);
+      if (node.paragraphs) walk(node.paragraphs);
+      if (node.blocks) walk(node.blocks);
+    }
+    if (data.lines && data.lines.length) walk(data.lines);
+    else if (data.blocks) walk(data.blocks);
+    return out;
+  }
+
+  async function ocrCanvas(eng, c) {
+    try {
+      const res = await eng.recognize(c, {}, { blocks: true, text: true });
+      return res && res.data ? res.data : null;
+    } catch (e) {
+      try {
+        const res = await eng.recognize(c);
+        return res && res.data ? res.data : null;
+      } catch (e2) {
+        return null;
+      }
+    }
+  }
+
+  /** 左侧节次栏：单行识别，返回这一行的开始时间（分钟） */
+  async function readGutterRow(eng, canvas, x1, y0, y1) {
+    const H = canvas.height;
+    const cy = Math.max(0, Math.round(y0));
+    const chh = Math.min(H, Math.round(y1)) - cy;
+    if (chh < 10 || x1 < 10) return null;
+    // 先按 3 倍试，失败再换一档（细长图 Tesseract 对缩放很敏感）
+    const tries = [U.clamp(300 / x1, 2.2, 3.4), U.clamp(250 / x1, 1.9, 3.0)];
+    for (let k = 0; k < tries.length; k++) {
+      const strip = cropToCanvas(canvas, 0, cy, x1, chh, tries[k], false);
+      const data = await ocrCanvas(eng, strip);
+      if (!data) continue;
+      const v = pickClock(data);
+      if (v != null) return v;
+    }
+    return null;
+  }
+
+  /** 从 OCR 结果里抠出「HH:MM」，兼容 O/0、I/1 混淆与节次数字粘连 */
+  function pickClock(data) {
+    const norm = function (t) {
+      return String(t || '')
+        .replace(/[OoＯ〇Q]/g, '0')
+        .replace(/[Il|]/g, '1')
+        .replace(/[：.]/g, ':')
+        .replace(/\s+/g, '');
+    };
+    const grab = function (txt) {
+      const t = norm(txt);
+      const all = t.match(/(\d{1,2}):(\d{2})/g) || [];
+      for (let i = all.length - 1; i >= 0; i--) {
+        const m = all[i].match(/(\d{1,2}):(\d{2})/);
+        const hh = +m[1], mm = +m[2];
+        if (hh >= 5 && hh <= 23 && mm <= 59) return hh * 60 + mm;
+      }
+      // 冒号被吃掉时（如 4 节 11:10 被读成「21110」），取最后 4 位数字
+      const digits = t.replace(/\D/g, '');
+      if (digits.length >= 4) {
+        const s = digits.slice(-4);
+        const hh = +s.slice(0, 2), mm = +s.slice(2);
+        if (hh >= 6 && hh <= 22 && mm <= 59 && mm % 5 === 0) return hh * 60 + mm;
+      }
+      return null;
+    };
+    const lines = collectLines(data);
+    if (lines.length) {
+      const cand = [];
+      lines.forEach(function (ln) {
+        const v = grab(ln.text);
+        if (v != null) cand.push({ v: v, y: ln.box.y0 });
+      });
+      if (cand.length) {
+        cand.sort(function (a, b) { return a.y - b.y; });
+        return cand[0].v;
+      }
+    }
+    return grab(data.text);
+  }
+
+  /** 表头：逐列识别星期（每列一小块，比拼一条更稳） */
+  async function readHeaderDays(eng, canvas, colX, cellW, y0, y1) {
+    const out = {};
+    const dbg = [];
+    for (let i = 0; i < colX.length; i++) {
+      const h = Math.max(14, y1 - y0);
+      const x = Math.max(0, Math.round(colX[i]));
+      const w = Math.min(canvas.width - x, Math.round(cellW));
+      if (w < 12 || h < 12) { dbg.push(''); continue; }
+      const scale = U.clamp(180 / w, 1.6, 3);
+      const strip = cropToCanvas(canvas, x, y0, w, h, scale, false);
+      const data = await ocrCanvas(eng, strip);
+      const text = data ? String(data.text || '').replace(/\s+/g, '') : '';
+      dbg.push(text.slice(0, 20));
+      const m = text.match(/周\s*([一二三四五六日天])/g);
+      if (m && m.length) {
+        const last = m[m.length - 1].replace(/[^一二三四五六日天]/g, '');
+        if (DAY_CHAR[last] != null) out[i] = DAY_CHAR[last];
+      }
+    }
+    out.__dbg = dbg;
+    return out;
+  }
+
+  /** 块内文字二值化：背景色取中位色，算像素与背景的距离，再 Otsu 切 */
+  function binBlock(canvas, box, scale) {
+    const pad = Math.max(3, Math.round((box.x1 - box.x0) * 0.05));
+    const x = box.x0 + pad, y = box.y0 + pad;
+    const w0 = Math.max(6, box.x1 - box.x0 - pad * 2);
+    const h0 = Math.max(6, box.y1 - box.y0 - pad * 2);
+    const c = document.createElement('canvas');
+    c.width = Math.max(10, Math.round(w0 * scale));
+    c.height = Math.max(10, Math.round(h0 * scale));
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, x, y, w0, h0, 0, 0, c.width, c.height);
+    const id = ctx.getImageData(0, 0, c.width, c.height);
+    const d = id.data;
+    const cw = c.width, chh = c.height;
+    const n = cw * chh;
+
+    // 中位色 ≈ 背景色
+    const hr = new Uint32Array(32), hg = new Uint32Array(32), hb = new Uint32Array(32);
+    for (let i = 0; i < d.length; i += 16) {
+      hr[d[i] >> 3]++; hg[d[i + 1] >> 3]++; hb[d[i + 2] >> 3]++;
+    }
+    const binMed = function (hist) {
+      let acc = 0, half = 0;
+      for (let i = 0; i < 32; i++) half += hist[i];
+      half /= 2;
+      for (let i = 0; i < 32; i++) {
+        acc += hist[i];
+        if (acc >= half) return i * 8 + 4;
+      }
+      return 128;
+    };
+    const br = binMed(hr), bgc = binMed(hg), bb = binMed(hb);
+
+    // 与背景的距离
+    const dist = new Uint8Array(n);
+    const hist = new Uint32Array(256);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      const v = ((Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb)) / 3) | 0;
+      dist[j] = v > 255 ? 255 : v;
+      hist[dist[j]]++;
+    }
+    // Otsu
+    let sum = 0;
+    for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let sumB = 0, wB = 0, best = -1, thr = 40;
+    for (let i = 0; i < 256; i++) {
+      wB += hist[i];
+      if (!wB) continue;
+      const wF = n - wB;
+      if (!wF) break;
+      sumB += i * hist[i];
+      const mB = sumB / wB, mF = (sum - sumB) / wF;
+      const between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > best) { best = between; thr = i; }
+    }
+    // 文字占比很小时 Otsu 会贴着背景一侧切，阈值偏低导致笔画断裂，
+    // 这里用「显著距离」的下限兜一下：取距离分布 97% 分位，阈值不低于它的 1/3
+    let acc2 = 0, p97 = 255;
+    for (let i = 0; i < 256; i++) {
+      acc2 += hist[i];
+      if (acc2 >= n * 0.97) { p97 = i; break; }
+    }
+    if (p97 < 16) return null;                    // 几乎一片纯色，没有字
+    thr = U.clamp(Math.max(thr, Math.round(p97 * 0.33)), 10, 190);
+
+    const rowOn = new Uint16Array(chh);
+    const colOn = new Uint16Array(cw);
+    for (let yy = 0; yy < chh; yy++) {
+      for (let xx = 0; xx < cw; xx++) {
+        const j = yy * cw + xx;
+        const on = dist[j] > thr;
+        const i4 = j * 4;
+        d[i4] = d[i4 + 1] = d[i4 + 2] = on ? 0 : 255;
+        d[i4 + 3] = 255;
+        if (on) { rowOn[yy]++; colOn[xx]++; }
+      }
+    }
+    ctx.putImageData(id, 0, 0);
+    // 去掉整行/整列的黑线（块边框残留）
+    const id2 = ctx.getImageData(0, 0, cw, chh);
+    const d2 = id2.data;
+    for (let yy = 0; yy < chh; yy++) {
+      if (rowOn[yy] > cw * 0.85) {
+        for (let xx = 0; xx < cw; xx++) {
+          const i4 = (yy * cw + xx) * 4;
+          d2[i4] = d2[i4 + 1] = d2[i4 + 2] = 255;
+        }
+      }
+    }
+    for (let xx = 0; xx < cw; xx++) {
+      if (colOn[xx] > chh * 0.85) {
+        for (let yy = 0; yy < chh; yy++) {
+          const i4 = (yy * cw + xx) * 4;
+          d2[i4] = d2[i4 + 1] = d2[i4 + 2] = 255;
+        }
+      }
+    }
+    ctx.putImageData(id2, 0, 0);
+    return c;
+  }
+
+  /** 把一块里的文本拆成 课程名 / 教室 */
+  function parseBlock(text) {
+    let t = String(text || '')
+      .split(/\r?\n/)
+      .map(function (s) { return s.replace(/[\s\u3000]+/g, '').trim(); })
+      .filter(Boolean)
+      .join('');
+    t = t.replace(/[丨¦|_]/g, '');
+    if (!t) return { title: '', place: '' };
+
+    let title = t, place = '';
+    const at = t.search(/[@＠]/);
+    if (at >= 0) {
+      title = t.slice(0, at);
+      place = t.slice(at + 1);
+    } else {
+      const br = t.search(/[[【]/);
+      if (br > 0) { title = t.slice(0, br); place = t.slice(br); }
+    }
+    // 教室里的括号去掉，留中间内容
+    place = place
+      .replace(/[[【]/g, ' ')
+      .replace(/[\]】]/g, ' ')
+      .replace(/[(),，。]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/(\d)[jJ]$/, '$1');   // 右方括号被读成 j 的情况
+    // 课程名尾部常见残渣：… / ( / （ / 冒号
+    title = title
+      .replace(/[，。、,.;:：·\-—]+$/g, '')
+      .replace(/[.…]+$/g, '')
+      .replace(/[(（[]+$/g, '')
+      .replace(/[)）\]】]+$/g, '')
+      .trim();
+    return { title: title.slice(0, 30), place: place.slice(0, 28) };
+  }
+
+  async function analyzeBlocks(canvas, blobs, onProgress) {
+    const H = canvas.height;
+    const col = fitColumns(blobs);
+    const hMed = median(blobs.map(function (b) { return b.y1 - b.y0; }));
+    const wMed = median(blobs.map(function (b) { return b.x1 - b.x0; }));
+    const minX = col.minX;
+    const colPitch = col.pitch || wMed * 1.04;
+    const rowPitchEst = Math.max(20, hMed / 2);      // 一块通常两节
+    const minY0 = Math.min.apply(null, blobs.map(function (b) { return b.y0; }));
+
+    blobs.forEach(function (b) {
+      b.col = U.clamp(Math.round((b.x0 - minX) / colPitch), 0, 11);
+    });
+
+    const eng = await getEngine(onProgress);
+
+    /* --- 表头星期：逐列识别 --- */
+    onProgress && onProgress(0.18, '读取星期…');
+    const colIdxList = [];
+    blobs.forEach(function (b) { if (colIdxList.indexOf(b.col) < 0) colIdxList.push(b.col); });
+    colIdxList.sort(function (a, b) { return a - b; });
+    const cellW = Math.round(Math.min(colPitch * 0.96, wMed * 1.12));
+    const colX = colIdxList.map(function (c) {
+      const cx = minX + c * colPitch + wMed / 2;
+      return Math.round(cx - cellW / 2);
+    });
+    const hy1 = Math.max(6, minY0 - 3);
+    const hy0 = Math.max(0, minY0 - U.clamp(rowPitchEst * 0.46, 26, 200));
+    const dayMap = await readHeaderDays(eng, canvas, colX, cellW, hy0, hy1);
+    const dayOfCol = {};
+    colIdxList.forEach(function (c, i) {
+      if (dayMap && dayMap[i] != null) dayOfCol[c] = dayMap[i];
+    });
+    let dayBase = 0;
+    const offsets = [];
+    Object.keys(dayOfCol).forEach(function (c) { offsets.push(dayOfCol[c] - (+c)); });
+    if (offsets.length) {
+      const cnt = {};
+      offsets.forEach(function (o) { cnt[o] = (cnt[o] || 0) + 1; });
+      let bestN = 0;
+      Object.keys(cnt).forEach(function (o) { if (cnt[o] > bestN) { bestN = cnt[o]; dayBase = +o; } });
+    }
+
+    /* --- 节次时间：按块分组，逐行读左栏 --- */
+    const groups = [];
+    blobs.slice().sort(function (a, b) { return a.y0 - b.y0; }).forEach(function (b) {
+      const g = groups[groups.length - 1];
+      if (g && Math.abs(b.y0 - g.y0) < rowPitchEst * 0.4) {
+        g.y1 = Math.max(g.y1, b.y1);
+      } else {
+        groups.push({ y0: b.y0, y1: b.y1 });
+      }
+    });
+    const groupOf = function (b) {
+      for (let i = 0; i < groups.length; i++) {
+        if (Math.abs(b.y0 - groups[i].y0) < rowPitchEst * 0.4) return i;
+      }
+      return 0;
+    };
+    const gTimes = {};
+    const gx1 = Math.max(20, minX - 4);
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      const nRows = Math.max(1, Math.round((g.y1 - g.y0) / rowPitchEst));
+      const stepH = (g.y1 - g.y0) / nRows;
+      const list = [];
+      for (let r = 0; r < nRows; r++) {
+        onProgress && onProgress(0.22 + 0.12 * (i + r / nRows) / groups.length, '读取节次时间…');
+        const v = await readGutterRow(eng, canvas, gx1, g.y0 + stepH * r, g.y0 + stepH * (r + 1));
+        list.push(v);
+      }
+      gTimes[i] = list;
+    }
+
+    /* --- 逐块 OCR --- */
+    const rows = [];
+    const total = blobs.length;
+    for (let i = 0; i < total; i++) {
+      const b = blobs[i];
+      const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+      onProgress && onProgress(0.34 + 0.6 * i / total, '识别第 ' + (i + 1) + ' / ' + total + ' 门课…');
+
+      let title = '', place = '';
+      const crop = binBlock(canvas, b, U.clamp(290 / bw, 1.4, 1.85));
+      if (crop) {
+        const data = await ocrCanvas(eng, crop);
+        if (data) {
+          const p = parseBlock(data.text);
+          title = p.title;
+          place = p.place;
+        }
+      }
+      if (!title || title.length < 2) continue;   // 空白块 / 认不出，宁可不导
+
+      const ts = (gTimes[groupOf(b)] || []).filter(function (v) { return v != null; });
+      let s, e;
+      if (ts.length) {
+        s = ts[0];
+        e = (ts.length > 1 ? ts[ts.length - 1] : s) + PERIOD_MIN;
+      } else {
+        const rowIdx = Math.max(0, Math.round((b.y0 - minY0) / rowPitchEst));
+        s = DEFAULT_PERIODS[rowIdx] ? DEFAULT_PERIODS[rowIdx][0] : 8 * 60 + rowIdx * 45;
+        const span = Math.max(1, Math.round((bh + rowPitchEst * 0.04) / rowPitchEst));
+        e = s + PERIOD_MIN * span;
+      }
+      if (e <= s) e = s + PERIOD_MIN;
+      if (e - s > 300) e = s + PERIOD_MIN;        // 防串行
+
+      const day = U.clamp(dayOfCol[b.col] != null ? dayOfCol[b.col] : b.col + dayBase, 0, 6);
+      rows.push({
+        day: day,
+        start: s,
+        end: Math.min(1440, e),
+        title: title,
+        place: place,
+        q: 2,
+        color: b.color
+      });
+    }
+
+    rows.sort(function (a, b) { return a.day - b.day || a.start - b.start; });
+    onProgress && onProgress(1, '识别完成');
+    return {
+      rows: rows,
+      mode: 'block',
+      blocks: blobs.length,
+      cols: colIdxList.length,
+      debug: {
+        colPitch: Math.round(colPitch), wMed: Math.round(wMed), hMed: Math.round(hMed),
+        colX: colX, cellW: cellW, headerBand: [Math.round(hy0), Math.round(hy1)],
+        dayMap: dayMap, dayOfCol: dayOfCol, dayBase: dayBase,
+        gutter: groups.map(function (g, i) { return { y: g.y0 + '-' + g.y1, t: gTimes[i] }; }),
+        headerRaw: dayMap && dayMap.__dbg
+      }
+    };
+  }
+
+  /* ========================= 路线 B：网格线（兜底） ========================= */
   function grayOf(canvas) {
     const c = canvas.getContext('2d');
     const d = c.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -73,7 +666,6 @@
     return g;
   }
 
-  /** 长边缘检测：返回候选直线坐标（已是“连续贯穿”的线，文字边缘很难达到这个比例） */
   function detectLines(g, W, H, axis, thr, minFrac) {
     const n = axis === 'x' ? W : H;
     const m = axis === 'x' ? H : W;
@@ -101,29 +693,15 @@
     return merged;
   }
 
-  function cropToCanvas(src, x, y, w, h, scale, invert) {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * scale));
-    c.height = Math.max(1, Math.round(h * scale));
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
-    if (invert) {
-      const id = ctx.getImageData(0, 0, c.width, c.height);
-      for (let i = 0; i < id.data.length; i += 4) {
-        id.data[i] = 255 - id.data[i];
-        id.data[i + 1] = 255 - id.data[i + 1];
-        id.data[i + 2] = 255 - id.data[i + 2];
-      }
-      ctx.putImageData(id, 0, 0);
-    }
-    return c;
+  function thin(list, minGap) {
+    const out = [];
+    list.forEach(function (v) {
+      if (!out.length || v - out[out.length - 1] >= minGap) out.push(v);
+      else out[out.length - 1] = v;
+    });
+    return out;
   }
 
-  /** 平均亮度 + 方差：用来判断空格子 / 深色底 */
   function cellStats(src, x, y, w, h) {
     const c = src.getContext('2d');
     const iw = Math.max(1, Math.min(w, src.width - x));
@@ -139,15 +717,6 @@
     return { mean: mean, sd: Math.sqrt(Math.max(0, sum2 / n - mean * mean)) };
   }
 
-  /* ========================= 文本解析 ========================= */
-  function cleanText(t) {
-    return String(t || '')
-      .replace(/[|丨¦]/g, ' ')
-      .replace(/[ \t]+/g, '')
-      .replace(/[\u3000]/g, '')
-      .trim();
-  }
-
   function isPlace(line) {
     return /@/.test(line) ||
       /(教|楼|室|馆|场|中心|机房|校区|实验|操场|报告厅)/.test(line) ||
@@ -155,23 +724,15 @@
       (line.length <= 12 && /\d{3,4}/.test(line));
   }
 
-  function cleanPlace(line) {
-    return cleanText(line)
-      .replace(/^[@＠]/, '')
-      .replace(/^(上课地点|地点|教室)[:：]?/, '')
-      .slice(0, 24);
-  }
-
   function parseCell(text) {
     const lines = String(text || '').split(/\n/).map(cleanText).filter(Boolean);
     let place = '';
     const rest = [];
     lines.forEach(function (l) {
-      if (!place && isPlace(l) && l.length <= 18) place = cleanPlace(l);
+      if (!place && isPlace(l) && l.length <= 18) place = l.replace(/^[@＠]/, '').slice(0, 24);
       else rest.push(l);
     });
-    let title = rest.join('').replace(/[，。、,.;:：·]+$/g, '');
-    // 全是单字碎片时也拼起来，交给用户改
+    const title = rest.join('').replace(/[，。、,.;:：·]+$/g, '');
     return { title: title.slice(0, 30), place: place };
   }
 
@@ -185,31 +746,12 @@
     return hit / Math.max(A.length, B.length) >= 0.7;
   }
 
-  /* ========================= 识别主流程 ========================= */
-  async function analyze(img, onProgress) {
-    const maxW = 1500;
-    const scale0 = Math.min(1, maxW / img.naturalWidth);
-    const W = Math.round(img.naturalWidth * scale0);
-    const H = Math.round(img.naturalHeight * scale0);
-    const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(img, 0, 0, W, H);
-
+  async function analyzeGrid(canvas, onProgress) {
+    const W = canvas.width, H = canvas.height;
     onProgress && onProgress(0.12, '正在定位课表网格…');
     const g = grayOf(canvas);
-    let xs = detectLines(g, W, H, 'x', 8, 0.32);
-    let ys = detectLines(g, W, H, 'y', 8, 0.3);
-
-    // 图片最外圈常常被识别成一条“线”，先去掉，否则表头会被当成一节
-    // 只丢掉最左/最上的那一条边（通常是图片边框），右侧/底部要保留，
-    // 否则最后一列会被切掉，出现“周日没有课”的漏识别
-    xs = xs.filter(function (v) { return v > 2; });
-    ys = ys.filter(function (v) { return v > 2; });
-
-    // 去掉过密的线（噪声）：保留最大的一组等距主线
+    let xs = detectLines(g, W, H, 'x', 8, 0.32).filter(function (v) { return v > 2; });
+    let ys = detectLines(g, W, H, 'y', 8, 0.3).filter(function (v) { return v > 2; });
     xs = thin(xs, Math.max(28, W / 22));
     ys = thin(ys, Math.max(24, H / 30));
 
@@ -218,32 +760,27 @@
     if (xs.length >= 3) {
       const gaps = [];
       for (let i = 1; i < xs.length; i++) gaps.push(xs[i] - xs[i - 1]);
-      const med = gaps.slice().sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)];
+      const med = median(gaps);
       const startIdx = gaps.length >= 2 && gaps[0] < med * 0.68 ? 1 : 0;
-      if (startIdx === 1) {
-        gutter = [xs[0], xs[1]];
-      } else if (xs[0] > med * 0.45) {
-        // 左边还有一段空白区（节次栏），但没有被线分隔出来
-        gutter = [0, xs[0]];
-      }
+      if (startIdx === 1) gutter = [xs[0], xs[1]];
+      else if (xs[0] > med * 0.45) gutter = [0, xs[0]];
       for (let i = startIdx; i < xs.length - 1; i++) cols.push([xs[i], xs[i + 1]]);
     }
     let rowBands = [];
     for (let i = 0; i < ys.length - 1; i++) rowBands.push([ys[i], ys[i + 1]]);
 
-    // 表头（周一…周日）比正文行矮很多：单独拿出来做星期识别，不当成课程行
     let headerBand = null;
     if (rowBands.length >= 3) {
-      const hs = rowBands.map(function (b) { return b[1] - b[0]; }).sort(function (a, b) { return a - b; });
-      const medRow = hs[Math.floor(hs.length / 2)];
+      const hs = rowBands.map(function (b) { return b[1] - b[0]; });
+      const medRow = median(hs);
       if (rowBands[0][1] - rowBands[0][0] < medRow * 0.62) headerBand = rowBands.shift();
     }
 
     if (cols.length < 2 || rowBands.length < 2) {
-      // 兜底：等分成最常见的 7 列，行按 10 节估
       cols = [];
       rowBands = [];
-      const left = Math.round(W * 0.12), right = W - 2, top = Math.round(H * 0.1), bottom = H - Math.round(H * 0.08);
+      const left = Math.round(W * 0.12), right = W - 2;
+      const top = Math.round(H * 0.1), bottom = H - Math.round(H * 0.08);
       const cw = (right - left) / 7, rh = (bottom - top) / 10;
       for (let i = 0; i < 7; i++) cols.push([left + cw * i, left + cw * (i + 1)]);
       for (let i = 0; i < 10; i++) rowBands.push([top + rh * i, top + rh * (i + 1)]);
@@ -256,7 +793,6 @@
 
     const w = await getEngine(onProgress);
 
-    /* --- 表头：判断第一列是周几 --- */
     onProgress && onProgress(0.2, '读取星期表头…');
     let dayOffset = 0;
     try {
@@ -273,7 +809,6 @@
       }
     } catch (e) { /* 表头读不到就按周一开始 */ }
 
-    /* --- 左侧节次时间 --- */
     onProgress && onProgress(0.26, '读取节次时间…');
     const times = [];
     for (let i = 0; i < maxRows; i++) {
@@ -288,14 +823,11 @@
       } catch (e) { /* 单行失败不影响整体 */ }
       onProgress && onProgress(0.26 + 0.08 * (i + 1) / maxRows, '读取节次时间…');
     }
-
-    // 节次时间必须递增且合理，OCR 读错的个别行直接丢弃，回落到默认作息
     for (let i = 1; i < times.length; i++) {
       if (times[i] != null && times[i - 1] != null && times[i] <= times[i - 1]) times[i] = null;
       if (times[i] != null && times[i] > 22 * 60 + 30) times[i] = null;
     }
 
-    /* --- 逐格识别 --- */
     const cells = [];
     const total = maxRows * maxCols;
     const skipHeaderWord = /^周[一二三四五六日天]$|^星期[一二三四五六日天]$|^(一|二|三|四|五|六|日|天)$/;
@@ -308,24 +840,20 @@
         const iw = x1 - x0 - 8, ih = y1 - y0 - 8;
         if (iw < 14 || ih < 14) continue;
         const st = cellStats(canvas, x0 + 4, y0 + 4, iw, ih);
-        if (st.sd < 7) continue;   // 纯色空格
+        if (st.sd < 7) continue;
         try {
           const crop = cropToCanvas(canvas, x0 + 4, y0 + 4, iw, ih, 3.2, st.mean < 118);
           const res = await w.recognize(crop);
-          const text = res.data.text || '';
-          const parsed = parseCell(text);
+          const parsed = parseCell(res.data.text || '');
           if (skipHeaderWord.test(parsed.title)) continue;
           if (parsed.title && parsed.title.length >= 2 && /[\u4e00-\u9fa5A-Za-z]/.test(parsed.title)) {
-            cells.push({ col: c, row: r, title: parsed.title, place: parsed.place, raw: cleanText(text) });
+            cells.push({ col: c, row: r, title: parsed.title, place: parsed.place });
           }
         } catch (e) { /* 跳过单格异常 */ }
-        if (done % 2 === 0) {
-          onProgress && onProgress(0.34 + 0.6 * done / total, '识别第 ' + (r + 1) + ' 行…');
-        }
+        if (done % 2 === 0) onProgress && onProgress(0.34 + 0.6 * done / total, '识别第 ' + (r + 1) + ' 行…');
       }
     }
 
-    /* --- 合并同一列上下相邻的同名课程 --- */
     cells.sort(function (a, b) { return a.col - b.col || a.row - b.row; });
     const merged = [];
     cells.forEach(function (cur) {
@@ -338,21 +866,19 @@
       merged.push({ col: cur.col, rowFrom: cur.row, rowTo: cur.row, title: cur.title, place: cur.place });
     });
 
-    /* --- 组装成行 --- */
     const rows = merged.map(function (m) {
-      const s = times[m.rowFrom] != null ? times[m.rowFrom] : (DEFAULT_PERIODS[m.rowFrom] ? DEFAULT_PERIODS[m.rowFrom][0] : 8 * 60 + m.rowFrom * 60);
-      // 单格的一节课按 45 分钟算；跨多格的用下一节的开始时间收尾
-      let e = s + 45;
+      const s = times[m.rowFrom] != null ? times[m.rowFrom]
+        : (DEFAULT_PERIODS[m.rowFrom] ? DEFAULT_PERIODS[m.rowFrom][0] : 8 * 60 + m.rowFrom * 60);
+      let e = s + PERIOD_MIN;
       if (m.rowTo > m.rowFrom) {
         if (times[m.rowTo + 1] != null) e = times[m.rowTo + 1];
         else if (DEFAULT_PERIODS[m.rowTo]) e = DEFAULT_PERIODS[m.rowTo][1];
-        else e = s + 45 * (m.rowTo - m.rowFrom + 1);
+        else e = s + PERIOD_MIN * (m.rowTo - m.rowFrom + 1);
       }
-      if (e <= s) e = s + 45;
-      if (e - s > 240) e = s + 45;   // 一次课不可能超过 4 小时，防 OCR 串行
-      const day = U.clamp((m.col + dayOffset) % 7, 0, 6);   // 0=周一
+      if (e <= s) e = s + PERIOD_MIN;
+      if (e - s > 240) e = s + PERIOD_MIN;
       return {
-        day: day,
+        day: U.clamp((m.col + dayOffset) % 7, 0, 6),
         start: s,
         end: Math.min(1440, e),
         title: m.title,
@@ -363,17 +889,31 @@
 
     rows.sort(function (a, b) { return a.day - b.day || a.start - b.start; });
     onProgress && onProgress(1, '识别完成');
-    return { rows: rows, columns: maxCols, rowBands: maxRows, cells: merged.length };
+    return { rows: rows, mode: 'grid', blocks: merged.length };
   }
 
-  /** 去掉过密的候选线 */
-  function thin(list, minGap) {
-    const out = [];
-    list.forEach(function (v) {
-      if (!out.length || v - out[out.length - 1] >= minGap) out.push(v);
-      else out[out.length - 1] = v;
-    });
-    return out;
+  /* ========================= 对外主入口 ========================= */
+  async function analyze(img, onProgress) {
+    const canvas = prepCanvas(img, 1600);
+    onProgress && onProgress(0.1, '正在查找课程色块…');
+    let res = null;
+    try {
+      const det = detectBlocks(canvas);
+      if (det.ok) {
+        // 让浏览器有机会把进度条画出来
+        await new Promise(function (r) { setTimeout(r, 30); });
+        res = await analyzeBlocks(canvas, det.blobs, onProgress);
+      }
+    } catch (e) {
+      console.warn('[ocr] 色块识别失败，改用网格方式', e);
+      res = null;
+    }
+    if (!res || !res.rows.length) {
+      res = await analyzeGrid(canvas, onProgress);
+      res.fallback = true;
+    }
+    lastMode = res.mode;
+    return res;
   }
 
   /* ========================= 面向页面的向导 ========================= */
@@ -382,6 +922,7 @@
   let rows = [];
   let imgEl = null;
   let bound = false;
+  let hint = '';
 
   function $(sel) { return U.$(sel); }
 
@@ -416,6 +957,7 @@
     bind();
     rows = [];
     imgEl = null;
+    hint = '';
     $('#scanTermStart').value = S.settings.termStart || U.dayKey(U.startOfWeek());
     global.Stepper.set($('#scanWeeks'), S.settings.termWeeks || 18);
     setStep('intro');
@@ -449,17 +991,19 @@
     try {
       const res = await analyze(imgEl, setProgress);
       rows = res.rows;
+      hint = res.fallback || res.mode !== 'block'
+        ? '（这张图没找到彩色课程块，已按表格线识别，请核对时间）'
+        : '';
       renderRows();
       setStep('result');
       if (!rows.length) {
         U.toast('没读到课程，可以换张清晰些的截图，或手动添加');
       } else {
         U.haptic('success');
-        U.toast('识别到 ' + rows.length + ' 节，确认后导入');
+        U.toast('识别到 ' + rows.length + ' 门课，确认后导入');
       }
     } catch (err) {
       console.error('[ocr]', err);
-      // 识别引擎起不来时，退化成「手动填一节」，功能不至于完全不可用
       rows = [{ day: 0, start: 8 * 60, end: 8 * 60 + 45, title: '', place: '', q: 2 }];
       renderRows();
       setStep('result');
@@ -480,7 +1024,10 @@
       return;
     }
     box.innerHTML = rows.map(function (r, i) {
-      return '<div class="srow" data-row="' + i + '">' +
+      const stripe = r.color
+        ? '<span class="srow__src" style="background:' + r.color + '"></span>'
+        : '';
+      return '<div class="srow' + (r.color ? ' srow--src' : '') + '" data-row="' + i + '">' + stripe +
         '<div class="srow__top">' +
           '<select class="srow__day" data-f="day">' +
             DAYS.map(function (d, j) { return '<option value="' + j + '"' + (j === r.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') +
@@ -494,7 +1041,7 @@
         '</div>' +
         '<div class="srow__mid">' +
           '<input class="srow__title" type="text" data-f="title" maxlength="30" value="' + U.escapeHtml(r.title) + '" placeholder="课程名称">' +
-          '<input class="srow__place" type="text" data-f="place" maxlength="24" value="' + U.escapeHtml(r.place || '') + '" placeholder="教室">' +
+          '<input class="srow__place" type="text" data-f="place" maxlength="28" value="' + U.escapeHtml(r.place || '') + '" placeholder="教室">' +
         '</div>' +
         '<div class="srow__q">' +
           U.QUADS.map(function (q) {
@@ -506,7 +1053,9 @@
     }).join('');
     const days = {};
     rows.forEach(function (r) { days[r.day] = 1; });
-    if (sum) sum.textContent = '识别到 ' + rows.length + ' 节 · 覆盖 ' + Object.keys(days).length + ' 天 · 点色点可改象限';
+    if (sum) {
+      sum.textContent = '识别到 ' + rows.length + ' 门课 · 覆盖 ' + Object.keys(days).length + ' 天 · 可逐条修改' + hint;
+    }
     setStep('result');
   }
 
@@ -595,7 +1144,6 @@
     if (!valid.length) { U.toast('还没有填课程名'); return; }
 
     const list = valid.map(function (r) {
-      // 学期第一周的对应星期几，作为这一门课的首次日期
       const date = U.shiftKey(termStart, U.clamp(r.day, 0, 6));
       return {
         title: r.title.trim(),
@@ -621,6 +1169,21 @@
   global.Ocr = {
     openWizard: openWizard,
     analyze: analyze,
-    get running() { return running; }
+    get running() { return running; },
+    get mode() { return lastMode; },
+    // 仅供开发期调试（不参与界面逻辑）
+    _dev: {
+      prepCanvas: prepCanvas,
+      detectBlocks: detectBlocks,
+      fitColumns: fitColumns,
+      binBlock: binBlock,
+      parseBlock: parseBlock,
+      ocrCanvas: ocrCanvas,
+      collectLines: collectLines,
+      readGutterRow: readGutterRow,
+      readHeaderDays: readHeaderDays,
+      getEngine: getEngine,
+      cropToCanvas: cropToCanvas
+    }
   };
 })(window);

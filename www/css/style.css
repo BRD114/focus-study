@@ -1910,6 +1910,18 @@ body.is-dragging .task { cursor: grabbing; }
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 9px 10px 8px;
+  position: relative;
+}
+/* 识别结果左侧的色条：和原截图里那块课的颜色对齐，方便一眼核对 */
+.srow--src { padding-left: 15px; }
+.srow__src {
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  opacity: 0.9;
 }
 .srow__top { display: flex; align-items: center; gap: 5px; }
 .srow__day {

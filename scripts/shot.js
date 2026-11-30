@@ -106,6 +106,31 @@ function makeClient(wsUrl) {
       await sleep(500);
     }
 
+    // 可选：把文件塞进 <input type=file>（CDP 才能做到），用于测识别流程
+    const fileSel = process.env.FILE_SEL;
+    const filePath = process.env.FILE_PATH;
+    if (fileSel && filePath) {
+      await cli.send('DOM.enable');
+      const doc = await cli.send('DOM.getDocument', { depth: 1 });
+      const hit = await cli.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: fileSel });
+      if (hit && hit.nodeId) {
+        await cli.send('DOM.setFileInputFiles', { files: [filePath], nodeId: hit.nodeId });
+        await sleep(parseInt(process.env.FILE_WAIT || '20000', 10));
+      } else {
+        console.error('✗ 找不到文件输入框: ' + fileSel);
+      }
+    }
+
+    // 可选：文件处理完再执行一段脚本（例如点「导入」）
+    if (process.env.POST_EXPR) {
+      const r2 = await cli.send('Runtime.evaluate', {
+        expression: process.env.POST_EXPR, returnByValue: true, awaitPromise: true
+      });
+      const v2 = r2.result && r2.result.value;
+      console.log('POST: ' + (typeof v2 === 'string' ? v2 : JSON.stringify(v2)));
+      await sleep(parseInt(process.env.POST_WAIT || '900', 10));
+    }
+
     const shot = await cli.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
 
