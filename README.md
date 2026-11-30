@@ -5,6 +5,7 @@
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
 安装包：**`dist/Focus-1.1.0.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.0.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.0/Focus-1.1.0.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -20,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 把 `dist/Focus-1.1.0.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.0.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
