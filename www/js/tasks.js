@@ -553,7 +553,15 @@
     // —— 新建（顶栏 + / 象限内 +） ——
     ['#btnQuickAdd', '#fabAdd'].forEach(function (sel) {
       const btn = U.$(sel);
-      if (btn) btn.addEventListener('click', function () { openAdd(); });
+      if (btn) btn.addEventListener('click', function () {
+        // 顶栏加号跟随当前页：在日程页就是新建日程
+        const active = document.querySelector('.page.is-active');
+        if (active && active.dataset.page === 'schedule' && global.Schedule) {
+          global.Schedule.openEvent(null, global.Schedule.anchor);
+          return;
+        }
+        openAdd();
+      });
     });
 
     // —— 智能归类 + 象限选择 ——

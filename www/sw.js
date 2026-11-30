@@ -3,7 +3,7 @@
  * 策略：先装到本地，之后一直用本地，彻底断网也能用。
  * 升级时改 CACHE 版本号即可让旧缓存失效。
  * ========================================================================= */
-const CACHE = 'focus-shell-v2';
+const CACHE = 'focus-shell-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const ASSETS = [
   './js/util.js',
   './js/store.js',
   './js/tasks.js',
+  './js/schedule.js',
+  './js/ocr.js',
   './js/todo.js',
   './js/focus.js',
   './js/stats.js',

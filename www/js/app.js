@@ -10,6 +10,7 @@
 
   const PAGE_META = {
     tasks: { title: function () { return U.greeting(); }, sub: subTasks },
+    schedule: { title: function () { return '日程'; }, sub: subSchedule },
     todo: { title: function () { return '日程待办'; }, sub: subTodo },
     focus: { title: function () { return '专注'; }, sub: subFocus },
     stats: { title: function () { return '学习数据'; }, sub: function () { return '看清投入，才知道往哪加力'; } },
@@ -23,6 +24,12 @@
     const st = S.streak();
     const open = S.tasks.filter(function (t) { return !t.done; }).length;
     return U.todayLabel() + (st > 0 ? ' · 连续 ' + st + ' 天' : '') + (open ? ' · ' + open + ' 项待推进' : '');
+  }
+  function subSchedule() {
+    const today = S.eventsOn(U.dayKey()).length;
+    const week = S.eventsInRange(U.shiftKey(U.dayKey(U.startOfWeek()), 0), U.shiftKey(U.dayKey(U.startOfWeek()), 6)).length;
+    const no = global.Schedule ? global.Schedule.termWeekNo(U.dayKey()) : 0;
+    return (no ? '第 ' + no + ' 周 · ' : '') + '今天 ' + today + ' 项 · 本周 ' + week + ' 项';
   }
   function subTodo() {
     const t = S.state.todos.filter(function (x) { return !x.done; }).length;
@@ -55,6 +62,7 @@
     if (page === 'todo') global.Todo.render();
     if (page === 'me') global.Settings.render();
     if (page === 'tasks') global.Tasks.render();
+    if (page === 'schedule') global.Schedule.render();
     const vp = U.$('#viewport');
     if (vp && !(opts && opts.keepScroll)) {
       const active = U.$('.page.is-active');
@@ -114,6 +122,7 @@
     global.Focus.render();
     global.Stats.render();
     global.Settings.render();
+    if (currentPage === 'schedule') global.Schedule.render();
     updateTop();
   }, 40);
 
@@ -187,6 +196,7 @@
     bind();
 
     global.Tasks.init();
+    global.Schedule.init();
     global.Todo.init();
     global.Focus.init();
     global.Stats.init();

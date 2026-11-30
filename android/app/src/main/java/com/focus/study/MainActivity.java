@@ -77,6 +77,9 @@ public class MainActivity extends Activity {
     private static final String START_URL = "https://" + HOST + "/www/index.html";
     private static final String ENTRY = "www/index.html";
 
+    private static final int REQ_PICK_IMAGE = 4201;
+    private ValueCallback<Uri[]> pendingFileCallback;
+
     private static final int BG_LIGHT = 0xFFF5F6F3;
     private static final int INK = 0xFF20241F;
     private static final int INK_2 = 0xFF6B716A;
@@ -223,6 +226,26 @@ public class MainActivity extends Activity {
             }
         }
     };
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_PICK_IMAGE) {
+            if (pendingFileCallback != null) {
+                Uri[] result = null;
+                if (resultCode == RESULT_OK && data != null) {
+                    if (data.getData() != null) {
+                        result = new Uri[]{ data.getData() };
+                    } else if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                        result = new Uri[]{ data.getClipData().getItemAt(0).getUri() };
+                    }
+                }
+                pendingFileCallback.onReceiveValue(result);
+                pendingFileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
 
     @Override
     protected void onResume() {
@@ -822,7 +845,28 @@ public class MainActivity extends Activity {
     /* ------------------------------------------------------------------
      * 支持 alert / confirm / prompt（编辑面板、删除确认、导入备份要用）
      * ------------------------------------------------------------------ */
-    private static class Chrome extends WebChromeClient {
+    private class Chrome extends WebChromeClient {
+
+        /* 课表识别要选相册里的截图：WebView 默认不实现文件选择，必须自己接 */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                         FileChooserParams params) {
+            if (pendingFileCallback != null) {
+                pendingFileCallback.onReceiveValue(null);
+            }
+            pendingFileCallback = callback;
+            try {
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                startActivityForResult(Intent.createChooser(intent, "选择课表截图"), REQ_PICK_IMAGE);
+                return true;
+            } catch (Throwable t) {
+                pendingFileCallback = null;
+                Toast.makeText(MainActivity.this, "打不开相册，请检查系统相册应用", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+        }
 
         @Override
         public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {

@@ -6,7 +6,7 @@
 #         → d8 转 dex → 打包 → zipalign 对齐 → apksigner 签名 → 校验
 #
 #   用法： bash scripts/build_apk.sh
-#   产物： dist/Focus-1.0.6.apk
+#   产物： dist/Focus-1.1.0.apk
 # =============================================================================
 set -euo pipefail
 
@@ -24,8 +24,8 @@ ANDROID_JAR="$PLATFORM/android.jar"
 APP="android/app/src/main"
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION_NAME="1.0.6"
-VERSION_CODE="7"
+VERSION_NAME="1.1.0"
+VERSION_CODE="8"
 
 say() { printf '\n\033[1;32m▶ %s\033[0m\n' "$1"; }
 die() { printf '\n\033[1;31m✗ %s\033[0m\n' "$1"; exit 1; }
@@ -48,14 +48,29 @@ echo "  BuildTool: $BT"
 echo "  Platform : $PLATFORM"
 
 # ---------- 0. 清理 ----------
-rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$DIST"
 
 # ---------- 1. 前端资源 → assets ----------
-say "复制前端资源到 assets"
-rm -rf "$APP/assets/www"
-mkdir -p "$APP/assets"
-cp -r "$ROOT/www" "$APP/assets/www"
+# 增量同步而不是先删目录：目录里的文件是工程产物，删除属于不可逆操作，没必要
+say "同步前端资源到 assets"
+mkdir -p "$APP/assets/www"
+cp -R "$ROOT/www/." "$APP/assets/www/"
+# 清掉源目录里已经不存在的老文件（例如开发期的临时脚本）
+python - "$ROOT/www" "$APP/assets/www" <<'PYEOF'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+keep = set()
+for root, _, files in os.walk(src):
+    for f in files:
+        keep.add(os.path.relpath(os.path.join(root, f), src).replace('\\', '/'))
+removed = 0
+for root, _, files in os.walk(dst):
+    for f in files:
+        rel = os.path.relpath(os.path.join(root, f), dst).replace('\\', '/')
+        if rel not in keep:
+            os.remove(os.path.join(root, f)); removed += 1
+print('  已同步，清理旧文件 %d 个' % removed)
+PYEOF
 echo "  文件数: $(find "$APP/assets/www" -type f | wc -l | tr -d ' ')"
 
 # ---------- 2. 编译资源 ----------

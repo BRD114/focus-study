@@ -59,6 +59,27 @@
   }
   function isSameDay(a, b) { return dayKey(a) === dayKey(b); }
 
+  /** 'YYYY-MM-DD' → 当天 00:00 的时间戳（按本地时区解析，避免被当成 UTC） */
+  function parseDayKey(key) {
+    const p = String(key || '').split('-');
+    const d = new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  /** 某天是星期几：0=周日 … 6=周六 */
+  function weekdayOf(key) { return new Date(parseDayKey(key)).getDay(); }
+  function shiftKey(key, n) { return dayKey(parseDayKey(key) + n * DAY_MS); }
+  /** 'HH:MM' → 当天分钟数 */
+  function parseClock(text) {
+    const m = String(text || '').match(/(\d{1,2})\s*[:：.]\s*(\d{2})/);
+    if (!m) return null;
+    return clamp(+m[1], 0, 23) * 60 + clamp(+m[2], 0, 59);
+  }
+  function fmtHM(min) {
+    const m = clamp(Math.round(min || 0), 0, 24 * 60);
+    return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+  }
+
   function fmtClock(sec) {
     const s = Math.max(0, Math.round(sec));
     return pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
@@ -257,6 +278,8 @@
     DAY_MS: DAY_MS, WEEK_CN: WEEK_CN,
     startOfDay: startOfDay, startOfWeek: startOfWeek, startOfMonth: startOfMonth,
     addDays: addDays, dayKey: dayKey, isSameDay: isSameDay,
+    parseDayKey: parseDayKey, weekdayOf: weekdayOf, shiftKey: shiftKey,
+    parseClock: parseClock, fmtHM: fmtHM,
     fmtClock: fmtClock, fmtMinutes: fmtMinutes, fmtMinutesShort: fmtMinutesShort,
     fmtDateLabel: fmtDateLabel, fmtDue: fmtDue, isOverdue: isOverdue,
     greeting: greeting, todayLabel: todayLabel,

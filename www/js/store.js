@@ -21,7 +21,11 @@
     sound: true,
     theme: 'light',        // light | dark | auto
     deepTone: 'white',     // white | black
-    statsRange: 'week'     // day | week | month
+    statsRange: 'week',    // day | week | month
+    termStart: '',         // 学期第一周周一（YYYY-MM-DD），课表按周重复的截止基准
+    termWeeks: 18,         // 学期周数
+    schedStartHour: 6,     // 周视图时间轴起点
+    schedEndHour: 24       // 周视图时间轴终点
   };
 
   function emptyState() {
@@ -32,6 +36,7 @@
       todos: [],
       goals: [],
       sessions: [],
+      events: [],
       settings: Object.assign({}, DEFAULT_SETTINGS),
       timer: null,
       seeded: false
@@ -129,8 +134,99 @@
     s.todos = (s.todos || []).filter(function (t) { return t && t.title; });
     s.goals = (s.goals || []).filter(function (g) { return g && g.title; });
     s.sessions = (s.sessions || []).filter(function (x) { return x && x.start; });
+    s.events = (s.events || []).filter(function (e) { return e && e.title; }).map(normalizeEvent);
+    if (!s.settings.termStart) s.settings.termStart = U.dayKey(U.startOfWeek());
     s.version = VERSION;
     return s;
+  }
+
+  /* ------------------------- 日程事件 ------------------------- */
+  /** 统一补全事件字段，避免旧数据 / 外部导入缺字段导致渲染异常 */
+  function normalizeEvent(e) {
+    const start = U.clamp(parseInt(e.start, 10) || 0, 0, 1439);
+    const end = U.clamp(parseInt(e.end, 10) || start + 60, start + 5, 1440);
+    return {
+      id: e.id || U.uid('ev'),
+      title: String(e.title).slice(0, 80),
+      q: U.clamp(parseInt(e.q, 10) || 2, 1, 4),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? e.date : U.dayKey(),
+      start: start,
+      end: end,
+      place: String(e.place || '').slice(0, 40),
+      note: String(e.note || '').slice(0, 400),
+      taskId: e.taskId || null,
+      kind: e.kind === 'course' ? 'course' : (e.kind === 'task' ? 'task' : 'event'),
+      repeat: e.repeat === 'weekly' ? 'weekly' : null,
+      until: /^\d{4}-\d{2}-\d{2}$/.test(e.until || '') ? e.until : null,
+      skip: Array.isArray(e.skip) ? e.skip : [],
+      createdAt: e.createdAt || Date.now()
+    };
+  }
+
+  /** 某条日程是否落在 key 这一天（支持每周重复与单日跳过） */
+  function eventOnDay(ev, key) {
+    if (ev.repeat === 'weekly') {
+      if (key < ev.date) return false;
+      if (ev.until && key > ev.until) return false;
+      if (ev.skip && ev.skip.indexOf(key) >= 0) return false;
+      return U.weekdayOf(key) === U.weekdayOf(ev.date);
+    }
+    return ev.date === key;
+  }
+
+  function eventsOn(key) {
+    return state.events
+      .filter(function (e) { return eventOnDay(e, key); })
+      .sort(function (a, b) { return a.start - b.start || a.end - b.end; });
+  }
+
+  /** 区间内展开成 [{ ev, key }]，最多 400 天，防误用 */
+  function eventsInRange(fromKey, toKey) {
+    const out = [];
+    let k = fromKey, guard = 0;
+    while (k <= toKey && guard++ < 400) {
+      eventsOn(k).forEach(function (e) { out.push({ ev: e, key: k }); });
+      k = U.shiftKey(k, 1);
+    }
+    return out;
+  }
+
+  function addEvent(data) {
+    const ev = normalizeEvent(Object.assign({}, data, { id: U.uid('ev') }));
+    if (!ev.title) return null;
+    state.events.unshift(ev);
+    changed({ type: 'event:add', event: ev });
+    return ev;
+  }
+
+  /** 批量写入（课表识别）：只触发一次变更事件 */
+  function addEventsBulk(list) {
+    const created = (list || []).map(function (d) {
+      return normalizeEvent(Object.assign({}, d, { id: U.uid('ev') }));
+    }).filter(function (e) { return e.title; });
+    if (!created.length) return [];
+    state.events = created.concat(state.events);
+    changed({ type: 'event:bulk', count: created.length });
+    return created;
+  }
+
+  function updateEvent(id, patch) {
+    const i = state.events.findIndex(function (x) { return x.id === id; });
+    if (i < 0) return null;
+    state.events[i] = normalizeEvent(Object.assign({}, state.events[i], patch));
+    changed({ type: 'event:update', event: state.events[i] });
+    return state.events[i];
+  }
+
+  function deleteEvent(id) {
+    const i = state.events.findIndex(function (x) { return x.id === id; });
+    if (i < 0) return;
+    state.events.splice(i, 1);
+    changed({ type: 'event:delete', id: id });
+  }
+
+  function eventOfTask(taskId) {
+    return state.events.find(function (e) { return e.taskId === taskId; }) || null;
   }
 
   /* ----------------------------- 事件 ----------------------------- */
@@ -185,6 +281,8 @@
     if (i < 0) return;
     state.tasks.splice(i, 1);
     if (state.timer && state.timer.taskId === id) state.timer.taskId = null;
+    // 任务删了，日程里保留时间块但解除关联，避免出现指向空任务的条目
+    state.events.forEach(function (e) { if (e.taskId === id) e.taskId = null; });
     changed({ type: 'task:delete', id: id });
   }
 
@@ -420,10 +518,14 @@
     saveNow: writeNow,
     get state() { return state; },
     get tasks() { return state.tasks; },
+    get events() { return state.events; },
     get settings() { return state.settings; },
     addTask: addTask, updateTask: updateTask, deleteTask: deleteTask,
     toggleTask: toggleTask, moveTask: moveTask, togglePin: togglePin,
     reorderTask: reorderTask, displayOrder: displayOrder,
+    addEvent: addEvent, addEventsBulk: addEventsBulk, updateEvent: updateEvent,
+    deleteEvent: deleteEvent, eventsOn: eventsOn, eventsInRange: eventsInRange,
+    eventOnDay: eventOnDay, eventOfTask: eventOfTask, normalizeEvent: normalizeEvent,
     addTodo: addTodo, toggleTodo: toggleTodo, deleteTodo: deleteTodo,
     addGoal: addGoal, stepGoal: stepGoal, archiveGoal: archiveGoal, deleteGoal: deleteGoal,
     addSession: addSession, setTimer: setTimer, setSetting: setSetting,
