@@ -24,8 +24,10 @@
     statsRange: 'week',    // day | week | month
     termStart: '',         // 学期第一周周一（YYYY-MM-DD），课表按周重复的截止基准
     termWeeks: 18,         // 学期周数
-    schedStartHour: 6,     // 周视图时间轴起点
-    schedEndHour: 24       // 周视图时间轴终点
+    schedStartHour: 7,     // 周视图时间轴起点（07:00）
+    schedEndHour: 23,      // 周视图时间轴终点（23:00）
+    weekHourH: 56,         // 周视图每小时高度（双指缩放会改它）
+    schedRangeFixed: false // 老数据的时间轴范围是否已收窄到 7–23
   };
 
   function emptyState() {
@@ -136,6 +138,14 @@
     s.sessions = (s.sessions || []).filter(function (x) { return x && x.start; });
     s.events = (s.events || []).filter(function (e) { return e && e.title; }).map(normalizeEvent);
     if (!s.settings.termStart) s.settings.termStart = U.dayKey(U.startOfWeek());
+    // 老数据的默认范围是 6:00–24:00，一次性收窄到 7:00–23:00
+    if (!s.settings.schedRangeFixed) {
+      const a = parseInt(s.settings.schedStartHour, 10);
+      const b = parseInt(s.settings.schedEndHour, 10);
+      if (!a || a <= 6) s.settings.schedStartHour = 7;
+      if (!b || b >= 24) s.settings.schedEndHour = 23;
+      s.settings.schedRangeFixed = true;
+    }
     s.version = VERSION;
     return s;
   }

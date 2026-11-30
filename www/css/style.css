@@ -1281,7 +1281,7 @@ body.is-dragging .task { cursor: grabbing; }
 .sched-body > * { height: 100%; }
 
 /* ---------- 周视图 ---------- */
-.wk { display: flex; flex-direction: column; height: 100%; }
+.wk { display: flex; flex-direction: column; height: 100%; position: relative; }
 
 .wk__days {
   flex: 0 0 auto;
@@ -1337,8 +1337,38 @@ body.is-dragging .task { cursor: grabbing; }
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding-top: 4px;
+  touch-action: pan-y;          /* 双指缩放自己处理，别交给浏览器 */
 }
-.wk__canvas { position: relative; }
+.wk__canvas { position: relative; --hour: 56px; }
+
+/* 缩放比例胶囊：点一下回到 100% */
+.wk__zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 8;
+  min-width: 42px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink-3);
+  font-size: 9.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+}
+.wk__zoom:active { background: var(--surface-2); }
+
+/* 缩到很小时：块里只留课名，别让文字挤成一团 */
+.wk__canvas.is-dense .ev { padding: 1px 3px 1px 6px; }
+.wk__canvas.is-dense .ev__meta { display: none; }
+.wk__canvas.is-dense .ev__title {
+  font-size: 9px;
+  line-height: 1.15;
+  -webkit-line-clamp: 2;
+}
 
 .wk__hours { position: absolute; left: 0; top: 0; width: 38px; bottom: 0; }
 .wk__hour {
@@ -1415,6 +1445,7 @@ body.is-dragging .task { cursor: grabbing; }
 /* ---------- 事件块 ---------- */
 .ev {
   position: absolute;
+  min-height: 14px;
   display: flex;
   flex-direction: column;
   gap: 1px;

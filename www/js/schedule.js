@@ -9,9 +9,12 @@
   const U = global.U;
   const S = global.Store;
 
-  const HOUR_H = 56;          // 周视图每小时高度（px）
+  const HOUR_H_DEF = 56;      // 周视图每小时默认高度（px）
+  const HOUR_H_MIN = 24;      // 缩到最小：7:00–23:00 十六小时也能一屏看完
+  const HOUR_H_MAX = 110;
   const SNAP = 15;            // 拖拽吸附分钟
   const DEFAULT_DUR = 45;     // 新建日程默认时长
+  const SCROLL_PAD = 4;       // .wk__scroll 的 padding-top
 
   let view = 'week';
   let anchor = U.dayKey();    // 当前定位的日期
@@ -20,13 +23,16 @@
   let evQ = 2;                // 编辑面板里选中的象限
   let tray = [];              // 待安排的任务 id
   let picked = {};            // 导入面板的多选状态
+  let hourH = HOUR_H_DEF;     // 时间轴缩放：每小时像素
+  let pinch = null;           // 双指缩放状态
+  let zoomTipTimer = null;
 
   /* ========================= 基础工具 ========================= */
   const DAY_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
-  function startHour() { return U.clamp(parseInt(S.settings.schedStartHour, 10) || 6, 0, 12); }
-  function endHour() { return U.clamp(parseInt(S.settings.schedEndHour, 10) || 24, 14, 24); }
-  function ppm() { return HOUR_H / 60; }             // 每分钟像素
+  function startHour() { return U.clamp(parseInt(S.settings.schedStartHour, 10) || 7, 0, 12); }
+  function endHour() { return U.clamp(parseInt(S.settings.schedEndHour, 10) || 23, 14, 24); }
+  function ppm() { return hourH / 60; }              // 每分钟像素
   function termEndKey() {
     const start = S.settings.termStart || U.dayKey(U.startOfWeek());
     const weeks = U.clamp(parseInt(S.settings.termWeeks, 10) || 18, 1, 30);
@@ -84,7 +90,7 @@
   function weekHtml() {
     const keys = weekKeys(anchor);
     const sh = startHour(), eh = endHour();
-    const totalH = (eh - sh) * HOUR_H;
+    const span = eh - sh;
     const today = U.dayKey();
 
     let head = '<span class="wk__gut"></span>';
@@ -102,7 +108,7 @@
 
     let hours = '';
     for (let h = sh; h <= eh; h++) {
-      hours += '<span class="wk__hour' + (h === sh ? ' is-first' : '') + '" style="top:' + ((h - sh) * HOUR_H) + 'px">' +
+      hours += '<span class="wk__hour' + (h === sh ? ' is-first' : '') + '" style="top:calc(var(--hour) * ' + (h - sh) + ')">' +
         (h === 24 ? '24' : h) + '</span>';
     }
 
@@ -112,16 +118,17 @@
       let blocks = '';
       items.forEach(function (it) {
         const ev = it.ev;
-        const top = (Math.max(ev.start, sh * 60) - sh * 60) * ppm();
-        const bottom = (Math.min(ev.end, eh * 60) - sh * 60) * ppm();
-        const h = Math.max(16, bottom - top - 2);
+        const topMin = Math.max(ev.start, sh * 60) - sh * 60;
+        const botMin = Math.min(ev.end, eh * 60) - sh * 60;
+        const durMin = Math.max(5, botMin - topMin);
         const w = 100 / it.cols;
         const left = w * it.col;
-        const compact = h < 40;
-        const meta = U.fmtHM(ev.start) + (ev.place && h > 62 ? ' · ' + ev.place : '');
+        const compact = durMin < 43;     // 不到一节课：只留课名
+        const meta = U.fmtHM(ev.start) + (ev.place && durMin > 66 ? ' · ' + ev.place : '');
         blocks += '<button class="ev q' + ev.q + (ev.kind === 'course' ? ' ev--course' : '') + (ev.repeat ? ' ev--repeat' : '') + (compact ? ' ev--compact' : '') +
           '" data-act="ev" data-id="' + ev.id + '" data-key="' + k + '" type="button" ' +
-          'style="top:' + top.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px;left:calc(' + left.toFixed(2) + '% + 1px);width:calc(' + w.toFixed(2) + '% - 2px)">' +
+          'style="top:calc(var(--hour) * ' + (topMin / 60).toFixed(4) + ');height:calc(var(--hour) * ' + (durMin / 60).toFixed(4) + ' - 2px);' +
+          'left:calc(' + left.toFixed(2) + '% + 1px);width:calc(' + w.toFixed(2) + '% - 2px)">' +
           '<span class="ev__bar"></span>' +
           '<span class="ev__title">' + U.escapeHtml(ev.title) + '</span>' +
           (compact ? '' : '<span class="ev__meta">' + U.escapeHtml(meta) + '</span>') +
@@ -132,7 +139,7 @@
 
     const weekHas = keys.some(function (k) { return evCountOf(k) > 0; });
     const empty = weekHas ? '' :
-      '<div class="wk__empty" style="top:' + ((9 - sh) * HOUR_H) + 'px">' +
+      '<div class="wk__empty" style="top:calc(var(--hour) * ' + (9 - sh) + ')">' +
         '<b>这一周还没有安排</b>' +
         '<span>点空白时间格新建，或用下方「导入任务」「识别课表」</span>' +
       '</div>';
@@ -144,19 +151,23 @@
     const todayIdx = keys.indexOf(U.dayKey());
     if (todayIdx >= 0 && nowMin >= sh * 60 && nowMin <= eh * 60) {
       const left = (todayIdx * 100) / 7;
-      nowLine = '<div class="wk__now" style="top:' + ((nowMin - sh * 60) * ppm()).toFixed(1) + 'px;left:' +
+      nowLine = '<div class="wk__now" style="top:calc(var(--hour) * ' + ((nowMin - sh * 60) / 60).toFixed(4) + ');left:' +
         left.toFixed(3) + '%;width:' + (100 / 7).toFixed(3) + '%"><i></i></div>';
     }
 
     return '<div class="wk">' +
       '<div class="wk__days">' + head + '</div>' +
       '<div class="wk__scroll" id="wkScroll">' +
-        '<div class="wk__canvas" style="height:' + (totalH + 24) + 'px">' +
+        '<div class="wk__canvas' + (hourH < 38 ? ' is-dense' : '') + '" id="wkCanvas" ' +
+          'style="--hour:' + hourH + 'px;height:calc(var(--hour) * ' + span + ' + 24px)">' +
           '<div class="wk__hours">' + hours + '</div>' +
           '<div class="wk__cols">' + cols + '</div>' +
           empty + nowLine +
         '</div>' +
       '</div>' +
+      '<button class="wk__zoom" id="wkZoom" type="button" title="点击恢复默认比例">' +
+        Math.round((hourH / HOUR_H_DEF) * 100) + '%' +
+      '</button>' +
     '</div>';
   }
 
@@ -284,7 +295,7 @@
       const sc = U.$('#wkScroll');
       if (sc) {
         if (weekScroll != null) sc.scrollTop = weekScroll;
-        else sc.scrollTop = (8 - startHour()) * HOUR_H - 12;   // 首屏对齐到 8:00
+        else sc.scrollTop = Math.max(0, (8 - startHour()) * hourH - 12);   // 首屏对齐到 8:00
       }
     }
     renderTray();
@@ -599,6 +610,80 @@
     }
   }
 
+  /** 打断进行中的拖拽（双指按下时手指数量变了，继续拖会乱飞） */
+  function abortDrag() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragUp);
+    window.removeEventListener('pointercancel', onDragUp);
+    document.removeEventListener('touchmove', blockTouch);
+    if (d.ghost) d.ghost.remove();
+    const hint = U.$('#wkDropHint');
+    if (hint) hint.remove();
+    U.$$('.ev.is-dragging').forEach(function (n) { n.classList.remove('is-dragging'); });
+    suppressClick = Date.now() + 220;
+  }
+
+  /* ==================== 双指缩放时间轴（仅纵向） ==================== */
+  function applyHourH(v) {
+    hourH = U.clamp(v, HOUR_H_MIN, HOUR_H_MAX);
+    const cv = U.$('#wkCanvas');
+    if (!cv) return;
+    cv.style.setProperty('--hour', hourH + 'px');
+    cv.classList.toggle('is-dense', hourH < 38);
+    const tip = U.$('#wkZoom');
+    if (tip) tip.textContent = Math.round((hourH / HOUR_H_DEF) * 100) + '%';
+  }
+
+  function twoFinger(touches) {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return {
+      dist: Math.max(20, Math.sqrt(dx * dx + dy * dy)),   // 两指间距：只影响纵向比例
+      cy: (touches[0].clientY + touches[1].clientY) / 2
+    };
+  }
+
+  function pinchStart(e) {
+    const sc = e.target && e.target.closest ? e.target.closest('.wk__scroll') : null;
+    if (!sc || e.touches.length !== 2) return;
+    abortDrag();
+    const t = twoFinger(e.touches);
+    const rect = sc.getBoundingClientRect();
+    pinch = {
+      sc: sc,
+      dist0: t.dist,
+      h0: hourH,
+      top: sc.scrollTop,
+      cy: t.cy - rect.top
+    };
+    sc.classList.add('is-pinch');
+  }
+
+  function pinchMove(e) {
+    if (!pinch || e.touches.length !== 2) return;
+    if (e.cancelable) e.preventDefault();
+    const t = twoFinger(e.touches);
+    const next = pinch.h0 * (t.dist / pinch.dist0);
+    if (Math.abs(next - hourH) < 0.3 && next > HOUR_H_MIN && next < HOUR_H_MAX) return;
+    // 手势中心对着的时刻保持不动，缩放不会把内容甩出去
+    const minute = Math.max(0, pinch.top + pinch.cy - SCROLL_PAD) / (pinch.h0 / 60);
+    applyHourH(next);
+    pinch.sc.scrollTop = Math.max(0, minute * (hourH / 60) + SCROLL_PAD - pinch.cy);
+  }
+
+  function pinchEnd(e) {
+    if (!pinch) return;
+    if (e.touches && e.touches.length >= 2) return;
+    pinch.sc.classList.remove('is-pinch');
+    pinch = null;
+    if (Math.abs(hourH - (parseInt(S.settings.weekHourH, 10) || HOUR_H_DEF)) >= 1) {
+      S.setSetting('weekHourH', Math.round(hourH));   // 记住这次的缩放比例
+    }
+  }
+
   /** 已存在的日程：长按（触屏）/ 移动 4px（鼠标）后拖动改时间 */
   let suppressClick = 0;
 
@@ -662,6 +747,16 @@
   /* ========================= 点击 ========================= */
   function onBodyClick(e) {
     if (Date.now() < suppressClick) return;   // 刚拖完，别把松手当成点击
+
+    const zoomBtn = e.target.closest('#wkZoom');
+    if (zoomBtn) {
+      applyHourH(HOUR_H_DEF);
+      S.setSetting('weekHourH', HOUR_H_DEF);
+      U.haptic('light');
+      U.toast('时间轴已恢复 100%');
+      return;
+    }
+
     const jump = e.target.closest('[data-act="jump"]');
     if (jump) { anchor = jump.dataset.key; render(); return; }
 
@@ -716,6 +811,12 @@
       if (e.button > 0) return;
       bindEventDrag(e);
     });
+
+    // 双指捏合缩放时间轴（只改每小时高度，横向七天布局不动）
+    body.addEventListener('touchstart', pinchStart, { passive: true });
+    body.addEventListener('touchmove', pinchMove, { passive: false });
+    body.addEventListener('touchend', pinchEnd, { passive: true });
+    body.addEventListener('touchcancel', pinchEnd, { passive: true });
 
     U.$('#btnSchedAdd').addEventListener('click', function () { openEvent(null, anchor); });
     U.$('#btnSchedImport').addEventListener('click', openImport);
@@ -807,6 +908,8 @@
   /* ========================= 初始化 ========================= */
   function init() {
     bind();
+    const saved = parseInt(S.settings.weekHourH, 10);
+    if (saved) hourH = U.clamp(saved, HOUR_H_MIN, HOUR_H_MAX);
     render();
   }
 
