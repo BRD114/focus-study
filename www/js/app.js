@@ -79,7 +79,7 @@
     }
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0D100F' : '#F5F6F3');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0E1116' : '#F6F5F1');
     // 顶栏按钮：深色时显示太阳（点一下变亮），浅色时显示月亮
     const btn = U.$('#themeBtn');
     if (btn) btn.innerHTML = theme === 'dark' ? U.icon('sun') : U.icon('moon');

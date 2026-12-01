@@ -5,37 +5,37 @@
 
 /* ---------- 1. 设计令牌 ---------- */
 :root {
-  /* 中性色（浅色：偏暖纸感，降低蓝光感） */
-  --bg: #F5F6F3;
+  /* 中性色（浅色：奶白基底，暖而不黄、清爽不冷） */
+  --bg: #F6F5F1;
   --surface: #FFFFFF;
-  --surface-2: #EFF1ED;
-  --surface-3: #E7EAE5;
-  --line: #E3E7E0;
-  --line-strong: #D2D8D0;
-  --plane-dot: #E2E6E0;        /* 坐标纸点阵，比分隔线还淡一档 */
+  --surface-2: #EFF0F3;
+  --surface-3: #E6E8EE;
+  --line: #E8EAF0;
+  --line-strong: #D7DBE4;
+  --plane-dot: #E3E6EC;        /* 坐标纸点阵，比分隔线还淡一档 */
 
-  --ink: #161A17;
-  --ink-2: #59615B;
-  --ink-3: #8E9690;
+  --ink: #1A1D24;
+  --ink-2: #565D6B;
+  --ink-3: #9399A6;
 
-  /* 主色：松针绿，安静不刺眼 */
-  --accent: #3C6B53;
+  /* 主色：飞书淡蓝，用于选中态 / 关键操作 / 提醒 / 视觉焦点 */
+  --accent: #3370FF;
   --accent-ink: #FFFFFF;
-  --accent-soft: #E7EFE9;
-  --accent-line: #C8DCD0;
+  --accent-soft: #EBF1FF;
+  --accent-line: #C7D8FF;
 
-  --danger: #B8452F;
-  --danger-soft: #FAECE8;
+  --danger: #D6453F;
+  --danger-soft: #FCEBE9;
 
-  /* 四象限语义色 */
-  --q1: #BE5340; --q1-soft: #FBEDE9;
-  --q2: #3C6B53; --q2-soft: #E8F0EA;
-  --q3: #A6803A; --q3-soft: #F8F0E0;
-  --q4: #6F7B84; --q4-soft: #ECEEF0;
+  /* 四象限语义色（柔和化，向飞书清爽风靠拢） */
+  --q1: #E0554B; --q1-soft: #FCEBE9;
+  --q2: #3FA476; --q2-soft: #E7F5EE;
+  --q3: #DD9B2F; --q3-soft: #FBF2DF;
+  --q4: #7C8AA0; --q4-soft: #EDF0F5;
 
-  --shadow-sm: 0 1px 2px rgba(18, 24, 20, .04), 0 2px 10px rgba(18, 24, 20, .03);
-  --shadow-md: 0 10px 30px rgba(18, 24, 20, .10), 0 2px 8px rgba(18, 24, 20, .05);
-  --shadow-lg: 0 -8px 40px rgba(18, 24, 20, .12);
+  --shadow-sm: 0 1px 2px rgba(23, 26, 40, .04), 0 2px 10px rgba(23, 26, 40, .03);
+  --shadow-md: 0 10px 28px rgba(23, 26, 40, .10), 0 2px 8px rgba(23, 26, 40, .05);
+  --shadow-lg: 0 -8px 40px rgba(23, 26, 40, .12);
 
   --radius-sm: 10px;
   --radius: 14px;
@@ -49,32 +49,32 @@
 }
 
 [data-theme="dark"] {
-  --bg: #0D100F;
-  --surface: #161A18;
-  --surface-2: #1D2220;
-  --surface-3: #252B28;
-  --line: #262C29;
-  --line-strong: #333B36;
-  --plane-dot: #1B2320;        /* 深色下压暗，避免像星点抢视线 */
+  --bg: #0E1116;
+  --surface: #171B22;
+  --surface-2: #1E232C;
+  --surface-3: #262C37;
+  --line: #262C36;
+  --line-strong: #333B48;
+  --plane-dot: #1C222C;        /* 深色下压暗，避免像星点抢视线 */
 
-  --ink: #E9EDEA;
-  --ink-2: #A2ACA5;
-  --ink-3: #6E7872;
+  --ink: #EAEDF2;
+  --ink-2: #A4ACBA;
+  --ink-3: #6E7684;
 
-  --accent: #6FB491;
-  --accent-ink: #08120C;
-  --accent-soft: #17251E;
-  --accent-line: #2A4438;
+  --accent: #5B8CFF;
+  --accent-ink: #0A1428;
+  --accent-soft: #1A2540;
+  --accent-line: #2C3D63;
 
-  --danger: #E0755D;
-  --danger-soft: #2A1A16;
+  --danger: #E56A61;
+  --danger-soft: #2A1A18;
 
-  --q1: #D9705B; --q1-soft: #2A1C18;
-  --q2: #6FB491; --q2-soft: #17251E;
-  --q3: #C9A45C; --q3-soft: #2A2418;
-  --q4: #93A0AA; --q4-soft: #1C2124;
+  --q1: #E5665C; --q1-soft: #2A1B1A;
+  --q2: #4FC08D; --q2-soft: #16241D;
+  --q3: #E0AC4A; --q3-soft: #29231A;
+  --q4: #93A0B0; --q4-soft: #1B2026;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow-md: 0 10px 30px rgba(0, 0, 0, .5);
   --shadow-lg: 0 -8px 40px rgba(0, 0, 0, .55);
 }
@@ -283,7 +283,7 @@ svg { display: block; }
 .seg--sm .seg__btn { font-size: 12px; padding: 6px 10px; }
 .seg__btn.is-active {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent);
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }
@@ -1145,8 +1145,8 @@ body.is-dragging .task { cursor: grabbing; }
   transform: translate(-50%, 14px);
   padding: 10px 18px;
   border-radius: 22px;
-  background: rgba(22, 26, 23, .92);
-  color: #F5F7F4;
+  background: rgba(23, 26, 40, .92);
+  color: #F5F7FA;
   font-size: 12.5px;
   z-index: 950;
   opacity: 0;
@@ -1158,7 +1158,7 @@ body.is-dragging .task { cursor: grabbing; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-[data-theme="dark"] .toast { background: rgba(238, 242, 240, .94); color: #121513; }
+[data-theme="dark"] .toast { background: rgba(240, 243, 248, .95); color: #14171F; }
 .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- 15. 无障碍 / 动效降级 ---------- */
@@ -1281,15 +1281,27 @@ body.is-dragging .task { cursor: grabbing; }
 .sched-body > * { height: 100%; }
 
 /* ---------- 周视图 ---------- */
-.wk { display: flex; flex-direction: column; height: 100%; position: relative; }
+/* 整块周视图收进一张大圆角卡片：奶白底 + 细分隔线 + 柔和浮起，呼应飞书日历 */
+.wk {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
 
 .wk__days {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: 40px repeat(7, 1fr);
   gap: 0;
-  padding-bottom: 5px;
+  padding: 4px 0 6px;
   border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 60%, var(--surface-2));
 }
 .wk__gut { display: block; }
 .wk__day {
@@ -1404,22 +1416,22 @@ body.is-dragging .task { cursor: grabbing; }
 }
 .wk__col:last-child { border-right: 1px solid var(--line); }
 
-/* 当前时间：细线 + 左侧圆点 */
+/* 当前时间：细线 + 左侧圆点（视觉焦点用飞书蓝） */
 .wk__now {
   position: absolute;
-  height: 1px;
-  background: var(--danger);
-  opacity: .8;
+  height: 2px;
+  background: var(--accent);
+  opacity: .9;
   pointer-events: none;
   z-index: 6;
 }
 .wk__now i {
   position: absolute;
-  left: -3px; top: -3px;
-  width: 7px; height: 7px;
+  left: -3px; top: -4px;
+  width: 9px; height: 9px;
   border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 3px rgba(184, 69, 47, .14);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(51, 112, 255, .16);
 }
 
 .wk__empty {
@@ -1449,9 +1461,11 @@ body.is-dragging .task { cursor: grabbing; }
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 3px 4px 3px 7px;
-  border-radius: 7px;
-  background: var(--evbg, var(--surface-2));
+  padding: 4px 6px 4px 9px;
+  border-radius: 10px;
+  background: var(--evbg, var(--accent-soft));
+  border: 1px solid color-mix(in srgb, var(--evc, var(--accent)) 14%, transparent);
+  box-shadow: 0 1px 2px rgba(23, 26, 40, .05);
   text-align: left;
   overflow: hidden;
   line-height: 1.25;
@@ -1459,13 +1473,13 @@ body.is-dragging .task { cursor: grabbing; }
   touch-action: pan-y;
   z-index: 3;
 }
-.ev:active { transform: scale(.985); }
+.ev:active { transform: scale(.985); box-shadow: 0 4px 14px rgba(23, 26, 40, .12); }
 .ev__bar {
   position: absolute;
   left: 0; top: 0; bottom: 0;
   width: 3px;
   background: var(--evc, var(--accent));
-  border-radius: 7px 0 0 7px;
+  border-radius: 10px 0 0 10px;
 }
 .ev__title {
   font-size: 10px;
@@ -1667,7 +1681,7 @@ body.is-dragging .task { cursor: grabbing; }
 .yr__c.has.lv4 { opacity: 1; }
 .yr__c.is-pad { background: transparent; opacity: 0; }
 .yr__c.is-today {
-  background: var(--danger);
+  background: var(--accent);
   opacity: 1;
   box-shadow: 0 0 0 1px var(--surface);
 }
