@@ -132,7 +132,16 @@
   /* ========================= 按页隔离刷新（PERF-1） =========================
    * 数据变更后只重绘当前激活页；非激活页在切换时由 go() 负责刷新。
    * 这样勾选一个任务不再全量重建 6 个模块，数据量上来也不卡。 */
+  /* 视图层开关（「只看未完成」这类非破坏性偏好）与 settings 对齐。
+     正常使用时两边一致，只在「导入备份 / 清空数据」把 settings 整体替换后才需要重读，
+     否则开关会停在旧状态、和实际数据打架。 */
+  function syncViewFlags() {
+    if (global.Tasks && global.Tasks.syncHideDone) global.Tasks.syncHideDone();
+    if (global.Todo && global.Todo.syncTodoHideDone) global.Todo.syncTodoHideDone();
+  }
+
   const renderAll = U.debounce(function () {
+    syncViewFlags();
     updateTop();
     if (currentPage === 'tasks') global.Tasks.render();
     else if (currentPage === 'schedule') global.Schedule.render();

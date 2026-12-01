@@ -590,11 +590,13 @@
       });
     }
 
-    // —— 仅显示未完成（INFO-1）——
+    // —— 仅显示未完成（INFO-1）：用户选择写入 settings，重启后自动恢复 ——
     const hideDoneInput = U.$('#hideDone');
     if (hideDoneInput) {
       hideDoneInput.addEventListener('change', function () {
         hideDone = hideDoneInput.checked;
+        // 立即落盘（setSetting 走 meta 分区，只写这一个 key）
+        S.setSetting('hideDone', hideDone);
         render();
       });
     }
@@ -833,7 +835,19 @@
   }
 
   /* ========================= 初始化 ========================= */
+  /* 从 settings 恢复「只看未完成」：清后台 / 重启后仍保持上次选择；
+     没有历史记录（老数据）时落到默认关闭，与原有行为一致。
+     导入备份 / 清空数据后 settings 会被整体替换，app.js 会再调一次做同步。 */
+  function syncHideDone() {
+    const saved = S.settings ? S.settings.hideDone : false;
+    hideDone = saved === true;
+    const input = U.$('#hideDone');
+    if (input) input.checked = hideDone;
+    return hideDone;
+  }
+
   function init() {
+    syncHideDone();
     bind();
     render();
     global.addEventListener('resize', U.debounce(render, 200));
@@ -842,9 +856,11 @@
   global.Tasks = {
     init: init,
     render: render,
+    syncHideDone: syncHideDone,
     openAdd: openAdd,
     openEdit: openEdit,
     pickTask: pickTask,
+    get hideDone() { return hideDone; },
     get isSheetOpen() { return U.$('#taskSheet').classList.contains('is-open'); }
   };
 })(window);

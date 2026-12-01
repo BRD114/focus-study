@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.2.5.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.5.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.5/Focus-1.2.5.apk)
+安装包：**`dist/Focus-1.2.6.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.6.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.6/Focus-1.2.6.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.5.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.6.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.2.5.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.6.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.2.5.apk
+# 产物：dist/Focus-1.2.6.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,18 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.2.5（当前）—— 全局禁用非输入区域的长按选中
+### v1.2.6（当前）—— 「只看未完成」开关记忆上次选择
+
+- **切换即保存**：任务页与待办页的「只看未完成」在切换瞬间写入本地设置（只写 meta 分区，
+  不触发任务数据的重写），杀掉后台、重启应用后仍是上次的状态。
+- **启动即恢复**：`Tasks.init()` / `Todo.init()` 在绑定事件与渲染之前读回设置，
+  并把开关控件的勾选态一起还原，首帧不会先闪一下默认态。
+- **无历史记录时保持原行为**：老数据里没有这个字段，`DEFAULT_SETTINGS` 兜底为关闭，
+  与升级前的默认表现完全一致。
+- **导入备份 / 清空数据后自动对齐**：这两类操作会整体替换 settings，
+  `renderAll` 会重新同步两个开关，不会出现「开关显示开着但筛的是旧数据」。
+
+### v1.2.5 —— 全局禁用非输入区域的长按选中
 
 - **展示性文字不再被长按选中**：页面标题、说明文案、空状态、统计数字、任务卡片等区域
   长按不再出现蓝色选区、左右选择手柄，也不会弹出系统「复制 / 分享 / 全选 / AI 写作」菜单。

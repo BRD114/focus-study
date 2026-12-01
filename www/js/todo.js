@@ -196,11 +196,12 @@
       }
     });
 
-    // 只看未完成（待办清单）
+    // 只看未完成（待办清单）：同样记忆用户选择
     const todoHideDoneInput = U.$('#todoHideDone');
     if (todoHideDoneInput) {
       todoHideDoneInput.addEventListener('change', function () {
         todoHideDone = todoHideDoneInput.checked;
+        S.setSetting('todoHideDone', todoHideDone);
         renderTodos();
       });
     }
@@ -263,10 +264,26 @@
     });
   }
 
+  /* 从 settings 恢复待办页「只看未完成」，无历史记录时默认关闭。
+     导入备份 / 清空数据后由 app.js 再次调用做同步。 */
+  function syncTodoHideDone() {
+    const saved = S.settings ? S.settings.todoHideDone : false;
+    todoHideDone = saved === true;
+    const input = U.$('#todoHideDone');
+    if (input) input.checked = todoHideDone;
+    return todoHideDone;
+  }
+
   function init() {
+    syncTodoHideDone();
     bind();
     render();
   }
 
-  global.Todo = { init: init, render: render };
+  global.Todo = {
+    init: init,
+    render: render,
+    syncTodoHideDone: syncTodoHideDone,
+    get hideDone() { return todoHideDone; }
+  };
 })(window);

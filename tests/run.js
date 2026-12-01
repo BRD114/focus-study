@@ -278,6 +278,29 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'www/js/app.js'), 'utf8');
 ok(appSrc.includes('moreBtn.hidden = !onSched'), '更多按钮仅日程页显示');
 ok(appSrc.includes('Schedule.closeMore'), '离开日程页时收起更多菜单');
 
+/* ---------------- 「只看未完成」开关记忆 ---------------- */
+describe('只看未完成：状态落盘与恢复');
+const storeSrc = fs.readFileSync(path.join(ROOT, 'www/js/store.js'), 'utf8');
+ok(storeSrc.includes('hideDone: false'), 'DEFAULT_SETTINGS 含 hideDone 默认值');
+ok(storeSrc.includes('todoHideDone: false'), 'DEFAULT_SETTINGS 含 todoHideDone 默认值');
+ok(tasksSrc.includes("S.setSetting('hideDone'"), '任务页切换开关即时落盘');
+ok(todoSrc.includes("S.setSetting('todoHideDone'"), '待办页切换开关即时落盘');
+ok(tasksSrc.includes('function syncHideDone'), '任务页提供 syncHideDone 恢复入口');
+ok(todoSrc.includes('function syncTodoHideDone'), '待办页提供 syncTodoHideDone 恢复入口');
+ok(tasksSrc.includes('S.settings ? S.settings.hideDone'), '任务页从 settings 读取上次状态');
+ok(todoSrc.includes('S.settings ? S.settings.todoHideDone'), '待办页从 settings 读取上次状态');
+ok(tasksSrc.indexOf('syncHideDone();') < tasksSrc.indexOf('bind();'),
+  '任务页在 bind 之前恢复（避免首帧闪回默认态）');
+ok(todoSrc.indexOf('syncTodoHideDone();') < todoSrc.indexOf('bind();'),
+  '待办页在 bind 之前恢复');
+ok(appSrc.includes('function syncViewFlags'), 'app.js 提供视图开关统一同步');
+ok(appSrc.includes('Tasks.syncHideDone') && appSrc.includes('Todo.syncTodoHideDone'),
+  'syncViewFlags 覆盖两个页面');
+const renderAllBlock = appSrc.slice(appSrc.indexOf('const renderAll = U.debounce'));
+ok(renderAllBlock.indexOf('syncViewFlags();') > -1 &&
+   renderAllBlock.indexOf('syncViewFlags();') < renderAllBlock.indexOf('updateTop();'),
+  'renderAll 渲染前先同步开关状态');
+
 /* ---------------- 全局：非输入区域禁用长按选中 ---------------- */
 describe('长按选中：CSS 全局关闭 + 输入类放开');
 const cssSrc = fs.readFileSync(path.join(ROOT, 'www/css/style.css'), 'utf8');

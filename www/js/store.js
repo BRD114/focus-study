@@ -31,7 +31,9 @@
     schedStartHour: 7,     // 周视图时间轴起点（07:00）
     schedEndHour: 23,      // 周视图时间轴终点（23:00）
     weekHourH: 56,         // 周视图每小时高度（双指缩放会改它）
-    schedRangeFixed: false // 老数据的时间轴范围是否已收窄到 7–23
+    schedRangeFixed: false,// 老数据的时间轴范围是否已收窄到 7–23
+    hideDone: false,       // 任务页「只看未完成」开关的记忆值
+    todoHideDone: false    // 待办页「只看未完成」开关的记忆值
   };
 
   function emptyState() {
