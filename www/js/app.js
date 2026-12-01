@@ -62,6 +62,13 @@
       addBtn.style.opacity = page === 'stats' || page === 'me' ? '0' : '';
       addBtn.style.pointerEvents = page === 'stats' || page === 'me' ? 'none' : '';
     }
+    // 日程「更多」按钮只在日程页出现；离开日程页时顺手收起它的菜单
+    const moreBtn = U.$('#btnTopMore');
+    if (moreBtn) {
+      const onSched = page === 'schedule';
+      moreBtn.hidden = !onSched;
+      if (!onSched && global.Schedule && global.Schedule.closeMore) global.Schedule.closeMore();
+    }
     updateTop();
     // 切换后刷新对应页面数据
     if (page === 'stats') global.Stats.render();

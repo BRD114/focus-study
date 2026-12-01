@@ -817,23 +817,28 @@
     body.addEventListener('touchend', pinchEnd, { passive: true });
     body.addEventListener('touchcancel', pinchEnd, { passive: true });
 
-    U.$('#btnSchedAdd').addEventListener('click', function () { openEvent(null, anchor); });
+    // 新建日程：入口统一收敛到顶栏加号（tasks.js 在日程页会调用 openEvent）
     U.$('#btnSchedImport').addEventListener('click', function () { toggleMore(); openImport(); });
     U.$('#btnSchedScan').addEventListener('click', function () { toggleMore(); global.Ocr.openWizard(); });
-    // 「更多」菜单展开/收起（INFO-3）
-    const moreBtn = U.$('#btnSchedMore'), moreMenu = U.$('#schedMoreMenu');
+    // 「更多」菜单展开/收起（按钮在顶栏、菜单从按钮组下方展开）
+    const moreBtn = U.$('#btnTopMore'), moreMenu = U.$('#schedMoreMenu');
     function toggleMore(force) {
+      if (!moreMenu) return;
       const show = force == null ? moreMenu.hidden : force;
       moreMenu.hidden = !show;
-      moreBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
-      moreBtn.classList.toggle('is-on', show);
+      if (moreBtn) {
+        moreBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
+        moreBtn.classList.toggle('is-on', show);
+      }
     }
     if (moreBtn) {
       moreBtn.addEventListener('click', function () { toggleMore(); });
       document.addEventListener('click', function (e) {
-        if (!moreMenu.hidden && !e.target.closest('#schedActions')) toggleMore(false);
+        // 点在按钮组（按钮或菜单）内部不关闭；点到别处就收起
+        if (!moreMenu.hidden && !e.target.closest('#topbarActs')) toggleMore(false);
       });
     }
+    global.Schedule.closeMore = function () { toggleMore(false); };
 
     // 导入面板
     U.$('#importBody').addEventListener('change', function (e) {

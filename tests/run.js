@@ -254,6 +254,30 @@ const htmlSrc = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
 ok(htmlSrc.includes('id="todoHideDone"'), 'index.html 有待办「只看未完成」开关');
 ok(htmlSrc.includes('id="hideDone"'), '任务页「只看未完成」开关仍在');
 
+/* =====================================================================
+ * 7. 日程操作收进顶栏：底部操作条移除，更多按钮位于加号左侧
+ * ===================================================================== */
+describe('接线：日程操作收进顶栏');
+ok(!htmlSrc.includes('id="schedActions"'), '底部操作条 schedActions 已移除');
+ok(!htmlSrc.includes('id="btnSchedAdd"'), '底部「新建日程」按钮已移除');
+ok(!htmlSrc.includes('id="btnSchedMore"'), '底部「更多」按钮已移除');
+ok(htmlSrc.includes('id="btnTopMore"'), '顶栏存在「更多」按钮');
+ok(htmlSrc.includes('id="schedMoreMenu"'), '更多菜单（导入任务 / 识别课表）仍在');
+ok(htmlSrc.includes('class="topbar__acts"'), '顶栏有操作组容器');
+// DOM 顺序：更多按钮必须出现在加号之前（即位于加号左侧）
+const iMore = htmlSrc.indexOf('id="btnTopMore"');
+const iAdd = htmlSrc.indexOf('id="btnQuickAdd"');
+ok(iMore > 0 && iAdd > 0 && iMore < iAdd, '「更多」按钮位于加号左侧');
+
+const schedSrc = fs.readFileSync(path.join(ROOT, 'www/js/schedule.js'), 'utf8');
+ok(schedSrc.includes("U.$('#btnTopMore')"), 'schedule.js 绑定顶栏更多按钮');
+ok(!schedSrc.includes('#btnSchedAdd'), 'schedule.js 不再绑定底部新建按钮');
+ok(schedSrc.includes("closest('#topbarActs')"), '菜单在按钮组外点击时收起');
+
+const appSrc = fs.readFileSync(path.join(ROOT, 'www/js/app.js'), 'utf8');
+ok(appSrc.includes('moreBtn.hidden = !onSched'), '更多按钮仅日程页显示');
+ok(appSrc.includes('Schedule.closeMore'), '离开日程页时收起更多菜单');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

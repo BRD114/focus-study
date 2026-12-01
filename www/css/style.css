@@ -158,6 +158,17 @@ svg { display: block; }
 .icon-btn:active { transform: scale(.92); }
 .icon-btn--sm { width: 32px; height: 32px; background: none; border: 0; }
 
+/* 顶栏右侧操作组：三个同尺寸圆钮，组内间距比与标题之间更紧，自成一组 */
+.topbar__acts {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+}
+/* 日程「更多」按钮的展开态，与旧底部按钮的 is-on 视觉保持一致 */
+#btnTopMore.is-on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+
 .viewport { flex: 1; min-height: 0; position: relative; }
 
 .page {
@@ -1885,39 +1896,12 @@ body.is-dragging .task { cursor: grabbing; }
 }
 .chip__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--evc); flex: 0 0 auto; }
 
-/* ---------- 底部操作条 ---------- */
-.sched-actions {
-  flex: 0 0 auto;
-  display: flex;
-  gap: 7px;
-  padding: 0 14px;
-  position: relative;
-}
-.sact {
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 11px;
-  transition: transform .14s var(--ease), background .15s;
-}
-.sact--main { flex: 1; background: var(--accent); color: var(--accent-ink); }
-.sact:active { transform: scale(.97); }
-/* 更多按钮（INFO-3） */
-.sact--more {
-  flex: 0 0 38px;
-  color: var(--ink-2);
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.sact--more.is-on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+/* ---------- 顶栏「更多」下拉菜单 ---------- */
+/* 按钮已移到顶栏右侧操作组，菜单改为从按钮组下方展开、右对齐 */
 .sched-more {
   position: absolute;
-  right: 14px;
-  bottom: calc(100% + 8px);
+  right: 0;
+  top: calc(100% + 10px);
   min-width: 150px;
   padding: 6px;
   background: var(--surface);
