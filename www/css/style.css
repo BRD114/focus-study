@@ -1374,7 +1374,7 @@ body.is-dragging .task { cursor: grabbing; }
 .wk__zoom:active { background: var(--surface-2); }
 
 /* 缩到很小时：块里只留课名，别让文字挤成一团 */
-.wk__canvas.is-dense .ev { padding: 1px 3px 1px 6px; }
+.wk__canvas.is-dense .ev { padding: 1px 3px; }
 .wk__canvas.is-dense .ev__meta { display: none; }
 .wk__canvas.is-dense .ev__title {
   font-size: 9px;
@@ -1461,7 +1461,7 @@ body.is-dragging .task { cursor: grabbing; }
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 6px 4px 9px;
+  padding: 4px 7px;
   border-radius: 10px;
   background: var(--evbg, var(--accent-soft));
   border: 1px solid color-mix(in srgb, var(--evc, var(--accent)) 14%, transparent);
@@ -1474,13 +1474,6 @@ body.is-dragging .task { cursor: grabbing; }
   z-index: 3;
 }
 .ev:active { transform: scale(.985); box-shadow: 0 4px 14px rgba(23, 26, 40, .12); }
-.ev__bar {
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--evc, var(--accent));
-  border-radius: 10px 0 0 10px;
-}
 .ev__title {
   font-size: 10px;
   font-weight: 600;

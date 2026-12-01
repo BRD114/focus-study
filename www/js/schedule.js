@@ -129,7 +129,6 @@
           '" data-act="ev" data-id="' + ev.id + '" data-key="' + k + '" type="button" ' +
           'style="top:calc(var(--hour) * ' + (topMin / 60).toFixed(4) + ');height:calc(var(--hour) * ' + (durMin / 60).toFixed(4) + ');' +
           'left:calc(' + left.toFixed(2) + '% + 1px);width:calc(' + w.toFixed(2) + '% - 2px)">' +
-          '<span class="ev__bar"></span>' +
           '<span class="ev__title">' + U.escapeHtml(ev.title) + '</span>' +
           (compact ? '' : '<span class="ev__meta">' + U.escapeHtml(meta) + '</span>') +
           '</button>';
