@@ -231,6 +231,29 @@ describe('接线：perf.js 埋点模块存在');
 const perfSrc = fs.readFileSync(path.join(ROOT, 'www/js/perf.js'), 'utf8');
 ok(perfSrc.includes('boot') && perfSrc.includes('error'), 'perf.js 记录启动耗时与未捕获异常');
 
+/* =====================================================================
+ * 6. 任务卡片交互：圆圈完成 / 主体编辑 / 长按拖动，右侧不再有按钮
+ * ===================================================================== */
+describe('接线：任务卡片交互（圆圈完成 / 主体编辑 / 长按拖动）');
+ok(!tasksSrc.includes('data-act="edit"'), '四象限任务项已移除「⋯」编辑按钮');
+ok(!tasksSrc.includes('data-act="drag"'), '四象限任务项已移除拖动把手');
+ok(!tasksSrc.includes('task__more') && !tasksSrc.includes('task__grip'), '不再渲染右侧编辑/拖动按钮');
+ok(tasksSrc.includes("e.target.closest('.task__main')"), '点任务本体进入编辑');
+ok(tasksSrc.includes('openEdit(id)'), '点本体调用 openEdit');
+ok(tasksSrc.includes('is-completing'), '保留「未完成→完成」动画');
+ok(tasksSrc.includes('HOLD_MS'), '触屏长按进入拖动的阈值仍在');
+// 清单视图也要应用「只看未完成」
+const renderListSrc = tasksSrc.slice(tasksSrc.indexOf('function renderList'), tasksSrc.indexOf('function renderOverview'));
+ok(renderListSrc.includes('hideDone'), '清单视图 renderList 应用「只看未完成」过滤');
+
+describe('接线：待办清单「只看未完成」');
+const todoSrc = fs.readFileSync(path.join(ROOT, 'www/js/todo.js'), 'utf8');
+ok(todoSrc.includes('todoHideDone'), 'todo.js 有 todoHideDone 状态');
+ok(todoSrc.includes('recent = recent.filter'), '待办清单按未完成过滤');
+const htmlSrc = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+ok(htmlSrc.includes('id="todoHideDone"'), 'index.html 有待办「只看未完成」开关');
+ok(htmlSrc.includes('id="hideDone"'), '任务页「只看未完成」开关仍在');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

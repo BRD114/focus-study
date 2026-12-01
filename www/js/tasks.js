@@ -81,21 +81,20 @@
     return '<div class="task__meta">' + bits.join('') + '</div>';
   }
 
+  /* 任务卡片只有两块可点区域：
+     · 左侧圆圈（task__check）＝ 完成/取消完成，是唯一的「完成」入口；
+     · 主体（task__main）＝ 打开编辑面板，点这里永远不会把任务误标完成。
+     拖动不再靠把手，改为长按卡片任意位置（触屏）或按住移动（桌面）。 */
   function taskHtml(t, animate) {
     return '' +
       '<div class="task' + (t.done ? ' is-done' : '') + (t.pinned && !t.done ? ' is-pinned' : '') +
         (animate ? ' is-enter' : '') + '" data-id="' + t.id + '">' +
-        '<button class="task__check" data-act="toggle" type="button" aria-label="完成">' + U.icon('check') + '</button>' +
+        '<button class="task__check" data-act="toggle" type="button" aria-label="' +
+          (t.done ? '标记为未完成' : '标记为已完成') + '">' + U.icon('check') + '</button>' +
         '<div class="task__main">' +
           '<p class="task__title">' + U.escapeHtml(t.title) + '</p>' +
           metaHtml(t) +
         '</div>' +
-        '<button class="task__more" data-act="edit" type="button" aria-label="编辑任务">' +
-          '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>' +
-        '</button>' +
-        '<span class="task__grip" data-act="drag" aria-hidden="true" title="拖动排序">' +
-          '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>' +
-        '</span>' +
         (t.pinned && !t.done ? '<span class="task__pin">' + U.icon('pin') + '</span>' : '') +
       '</div>';
   }
@@ -117,11 +116,14 @@
       '</div>';
 
     wrap.innerHTML = axes + U.QUADS.map(function (m) {
-      let list = tasksOf(m.q);
-      const total = list.length;
-      if (hideDone) list = list.filter(function (t) { return !t.done; });
-      const done = list.filter(function (t) { return t.done; }).length;
-      const ratio = total ? Math.round(list.filter(function (t) { return t.done; }).length / total * 100) : 0;
+      // 统计口径始终基于「全部任务」，这样开启「只看未完成」时进度条不会归零
+      const all = tasksOf(m.q);
+      const total = all.length;
+      const done = all.filter(function (t) { return t.done; }).length;
+      const ratio = total ? Math.round(done / total * 100) : 0;
+
+      // 「只看未完成」：只是隐藏已完成项，不改变上面的统计
+      const list = hideDone ? all.filter(function (t) { return !t.done; }) : all;
 
       // 折叠：超过阈值且未展开时只显示前 N 条（INFO-1）
       const overflow = list.length > COLLAPSE_N && !collapsed[m.q];
@@ -129,7 +131,7 @@
 
       const body = shown.length
         ? shown.map(function (t) { return taskHtml(t, false); }).join('')
-        : '<div class="quad__empty">' + emptyHint(m.q) + '</div>';
+        : '<div class="quad__empty">' + (hideDone && total ? '未完成的任务已清空<br>做得不错' : emptyHint(m.q)) + '</div>';
       return '' +
         '<section class="quad" data-q="' + m.q + '" style="grid-area:' + P[m.q] + '">' +
           '<header class="quad__head">' +
@@ -174,17 +176,20 @@
     const wrap = U.$('#listView');
     if (!wrap) return;
     wrap.innerHTML = U.QUADS.map(function (m) {
-      const list = tasksOf(m.q);
-      const done = list.filter(function (t) { return t.done; }).length;
+      // 与矩阵同一套口径：统计看全部，「只看未完成」只影响展示
+      const all = tasksOf(m.q);
+      const done = all.filter(function (t) { return t.done; }).length;
+      const list = hideDone ? all.filter(function (t) { return !t.done; }) : all;
       const body = list.length
         ? list.map(function (t) { return taskHtml(t, false); }).join('')
-        : '<div class="empty-hint">' + m.desc + ' · 暂无任务</div>';
+        : '<div class="empty-hint">' +
+          (hideDone && all.length ? '该象限的未完成项已清空' : m.desc + ' · 暂无任务') + '</div>';
       return '' +
         '<div class="lgroup" data-q="' + m.q + '">' +
           '<div class="lgroup__head">' +
             '<span class="lgroup__dot" style="background:var(--' + m.cls + ')"></span>' +
             '<span class="lgroup__title">' + m.name + '</span>' +
-            '<span class="lgroup__desc">' + done + '/' + list.length + ' · ' + m.act + '</span>' +
+            '<span class="lgroup__desc">' + done + '/' + all.length + ' · ' + m.act + '</span>' +
           '</div>' + body +
         '</div>';
     }).join('');
@@ -448,14 +453,15 @@
     U.toast('拖动可以调整顺序 · 拖到别的象限会移动任务');
   }
 
-  /* 指针事件：桌面按下即拖，触屏长按再拖 */
+  /* 指针事件：触屏长按卡片进入拖拽，桌面按住移动即可拖。
+     圆圈是完成按钮，不参与拖拽；卡片主体既可长按拖、短按则是打开编辑。 */
   function bindDrag() {
     window.addEventListener('pointerdown', function (e) {
       if (e.button > 0 || drag) return;
       const card = e.target.closest ? e.target.closest('.task') : null;
       if (!card || !card.closest('#matrix, #listView')) return;
-      // 勾选圆点 / 编辑按钮不进入拖拽；主体和把手可长按拖
-      if (e.target.closest('[data-act="toggle"], [data-act="edit"]')) return;
+      // 勾选圆点是明确的完成入口，不要把它拖走
+      if (e.target.closest('[data-act="toggle"]')) return;
       if (U.$('.sheet.is-open')) return;
 
       clearPress();
@@ -467,11 +473,7 @@
         timer: 0
       };
       card.classList.add('is-press');
-      // 把手：按住立即进入拖拽（无需长按），是明确的「可拖动」入口
-      if (e.target.closest('[data-act="drag"]')) {
-        startDrag(card, e.clientX, e.clientY, e.pointerType === 'touch');
-        return;
-      }
+      // 触屏：按住 HOLD_MS 进入拖拽（长按拖动）
       if (!press.mouse) {
         const target = card;
         press.timer = setTimeout(function () {
@@ -525,7 +527,7 @@
 
   /* ========================= 事件绑定 ========================= */
   function bind() {
-    // —— 点按编辑 / 勾选（矩阵与清单共用）——
+    // —— 点按：圆圈=完成，主体=编辑，长按=拖动（矩阵与清单共用）——
     function bindClicks(container) {
       if (!container) return;
       container.addEventListener('click', function (e) {
@@ -534,29 +536,35 @@
         if (addBtn) { openAdd(parseInt(addBtn.dataset.add, 10)); return; }
         const expandBtn = e.target.closest('[data-expand]');
         if (expandBtn) { collapsed[parseInt(expandBtn.dataset.expand, 10)] = true; render(); return; }
-        const editBtn = e.target.closest('[data-act="edit"]');
-        const toggleBtn = e.target.closest('[data-act="toggle"]');
         const card = e.target.closest('.task');
         if (!card) return;
         const id = card.dataset.id;
         const t = S.tasks.find(function (x) { return x.id === id; });
-        if (editBtn) { openEdit(id); return; }
-        // 点主体 / 勾选圆点 = 完成（IA-1）
-        if (toggleBtn || e.target.closest('.task__main')) {
+
+        // 1) 圆圈 = 完成 / 取消完成。这是唯一的「完成」入口，
+        //    卡片其它地方点了都不会改变完成状态，从根上避免误标完成。
+        if (e.target.closest('[data-act="toggle"]')) {
           if (t && !t.done) {
-            // 完成：先播放划掉+淡出动画，动画结束再真正切换（AN-1）
+            if (card.classList.contains('is-completing')) return;  // 动画期间防重复
             card.classList.add('is-completing');
             U.haptic('success');
             setTimeout(function () {
               S.toggleTask(id);
-              U.toast('完成，继续保持');
+              // 万一误点，4 秒内可一键撤销（撤销＝再切回未完成）
+              U.toast('已完成', 4000, {
+                action: '撤销',
+                onAction: function () { S.toggleTask(id); U.haptic('light'); }
+              });
             }, 220);
           } else {
-            S.toggleTask(id);
+            S.toggleTask(id);   // 已完成状态下再点圆圈 = 恢复未完成
             U.haptic('light');
           }
           return;
         }
+
+        // 2) 主体 = 打开编辑面板（低风险操作，不改变完成状态）
+        if (e.target.closest('.task__main')) { openEdit(id); return; }
       });
     }
     bindClicks(U.$('#matrix'));

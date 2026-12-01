@@ -226,6 +226,8 @@ svg { display: block; }
   margin: 22px 2px 10px;
 }
 .section-title__meta { font-size: 11px; font-weight: 400; color: var(--ink-3); }
+/* 标题右侧的一组元素（计数 + 筛选开关），垂直居中对齐 */
+.section-title__side { display: inline-flex; align-items: center; gap: 10px; }
 
 /* 页面顶部职责说明（LAY-1） */
 .page-tip {
@@ -591,9 +593,20 @@ svg { display: block; }
   margin-top: 1px;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
+  background: transparent;
   display: grid; place-items: center;
-  transition: all .16s var(--ease);
+  position: relative;
+  transition: border-color .16s var(--ease), background .16s var(--ease);
 }
+/* 圆圈是唯一的「完成」入口：用伪元素把可点热区放大到约 30×30，
+   触摸时更容易点准；热区右边界正好停在主体起点，不会侵占「点击编辑」的区域 */
+.task__check::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.task__check:active { background: var(--surface-3); }
 .task__check svg { opacity: 0; transform: scale(.5); transition: all .16s var(--ease); }
 .task.is-done .task__check { background: var(--accent); border-color: var(--accent); }
 .task.is-done .task__check svg { opacity: 1; transform: none; color: var(--accent-ink); }
@@ -621,34 +634,8 @@ svg { display: block; }
 .task.is-pinned { background: var(--accent-soft); }
 .task.is-pinned .task__title { font-weight: 600; }
 
-/* 编辑按钮（…）：主体点击=完成，编辑收敛到这里（IA-1） */
-.task__more {
-  flex: 0 0 auto;
-  align-self: flex-start;
-  width: 26px; height: 26px;
-  margin: -3px -4px -3px 0;
-  border: 0; background: transparent;
-  color: var(--ink-3);
-  border-radius: 8px;
-  display: grid; place-items: center;
-  opacity: .7;
-  transition: opacity .16s, background .16s;
-}
-.task:active .task__more, .task:hover .task__more { opacity: 1; }
-.task__more:active { background: var(--surface-3); }
-
-/* 拖动把手：明确的「可拖动」入口（IA-2） */
-.task__grip {
-  flex: 0 0 auto;
-  align-self: center;
-  color: var(--ink-3);
-  opacity: .35;
-  display: grid; place-items: center;
-  padding: 2px 0;
-  transition: opacity .16s;
-  cursor: grab;
-}
-.task:hover .task__grip, .task.is-press .task__grip { opacity: .7; }
+/* 任务卡片不再有右侧「编辑 / 拖动」按钮：
+   完成交给左侧圆圈，编辑交给点卡片主体，拖动交给长按——右侧空间全部还给标题。 */
 
 /* 折叠展开按钮（INFO-1） */
 .quad__more {

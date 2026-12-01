@@ -43,7 +43,7 @@
             <button class="seg__btn is-active" data-view="matrix" type="button">四象限</button>
             <button class="seg__btn" data-view="list" type="button">清单</button>
           </div>
-          <label class="overview-toggle" id="hideDoneToggle" title="矩阵视图只显示未完成任务">
+          <label class="overview-toggle" id="hideDoneToggle" title="四象限和清单都只显示未完成任务">
             <span>只看未完成</span>
             <input class="switch switch--sm" type="checkbox" id="hideDone">
           </label>
@@ -128,7 +128,13 @@
 
       <h2 class="section-title">
         <span>待办清单</span>
-        <span class="section-title__meta" id="todoCount"></span>
+        <span class="section-title__side">
+          <span class="section-title__meta" id="todoCount"></span>
+          <label class="overview-toggle" title="待办清单只显示未完成项">
+            <span>只看未完成</span>
+            <input class="switch switch--sm" type="checkbox" id="todoHideDone">
+          </label>
+        </span>
       </h2>
       <div class="stack" id="todoList"><!-- 日常待办 --></div>
       <form class="inline-add" id="todoForm" autocomplete="off">

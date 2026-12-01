@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.2.0.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.0.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.0/Focus-1.2.0.apk)
+安装包：**`dist/Focus-1.2.1.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.1.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.1/Focus-1.2.1.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.0.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.1.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.2.0.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.1.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.2.0.apk
+# 产物：dist/Focus-1.2.1.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,19 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.2.0（当前）—— 体验重构：性能地基 + 交互重做 + 数据安全 + 端侧 AI
+### v1.2.1（当前）—— 任务卡片交互精简
+
+- **右侧按钮移除**：四象限 / 清单的任务项不再有「⋯ 编辑」和「拖动把手」按钮，
+  腾出的横向空间全部给标题，长标题不再被挤窄后提前截断。
+- **交互重新划分**：点左侧圆圈＝完成（再点一次＝取消完成），点卡片主体＝打开编辑，
+  长按卡片＝拖动排序 / 跨象限移动。误点主体只会打开编辑面板，不会把任务错标成完成。
+- **圆圈热区放大**：视觉仍 16px，用伪元素把可点范围扩到约 30px，更容易点准；
+  热区右边界正好停在主体起点，不会侵占「点击编辑」的区域。
+- **完成可撤销**：勾选完成后弹出「已完成 · 撤销」提示，误点 4 秒内可一键恢复。
+- **「只看未完成」补齐**：任务页开关现在对**四象限和清单都生效**（此前只作用于矩阵），
+  且切换过滤时进度百分比仍按全部任务统计、不会归零；待办清单页也新增同款开关。
+
+### v1.2.0 —— 体验重构：性能地基 + 交互重做 + 数据安全 + 端侧 AI
 
 本次按深度体验评审报告，把 P0–P3 的改进全部落地：
 

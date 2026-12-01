@@ -24,8 +24,8 @@ ANDROID_JAR="$PLATFORM/android.jar"
 APP="android/app/src/main"
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION_NAME="1.2.0"
-VERSION_CODE="18"
+VERSION_NAME="1.2.1"
+VERSION_CODE="19"
 
 say() { printf '\n\033[1;32m▶ %s\033[0m\n' "$1"; }
 die() { printf '\n\033[1;31m✗ %s\033[0m\n' "$1"; exit 1; }

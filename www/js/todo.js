@@ -12,6 +12,7 @@
   const S = global.Store;
 
   let showArchived = false;
+  let todoHideDone = false;   // 待办清单「只看未完成」
 
   /* ========================= 打卡条 ========================= */
   function renderCheckin() {
@@ -83,10 +84,14 @@
     if (meta) meta.textContent = list.length ? undone + ' 项待办 / 共 ' + list.length + ' 项' : '';
 
     // 只展示今天和昨天之后创建的，避免无限堆积
-    const recent = list.filter(function (t) { return !t.done || (t.doneAt || t.createdAt) > U.startOfDay() - 2 * U.DAY_MS; });
+    let recent = list.filter(function (t) { return !t.done || (t.doneAt || t.createdAt) > U.startOfDay() - 2 * U.DAY_MS; });
+    // 「只看未完成」：隐藏已完成项
+    if (todoHideDone) recent = recent.filter(function (t) { return !t.done; });
 
     if (!recent.length) {
-      el.innerHTML = '<div class="empty-hint">今天没有待办。想起什么就写在下面，回车保存。</div>';
+      el.innerHTML = '<div class="empty-hint">' +
+        (todoHideDone ? '待办都完成了，专注下一件事吧。' : '今天没有待办。想起什么就写在下面，回车保存。') +
+        '</div>';
       return;
     }
     el.innerHTML = recent.map(function (t) {
@@ -190,6 +195,15 @@
         U.haptic('success');
       }
     });
+
+    // 只看未完成（待办清单）
+    const todoHideDoneInput = U.$('#todoHideDone');
+    if (todoHideDoneInput) {
+      todoHideDoneInput.addEventListener('change', function () {
+        todoHideDone = todoHideDoneInput.checked;
+        renderTodos();
+      });
+    }
 
     U.$('#todoForm').addEventListener('submit', function (e) {
       e.preventDefault();
