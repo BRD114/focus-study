@@ -387,6 +387,36 @@
     return { due: d.getTime(), est: est, timeText: (baseText || '') + (timeText ? ' ' + timeText : '') };
   }
 
+  /* --------------------- 长按文本选中：全局关闭 ---------------------
+     与 style.css 里「长按文本选中策略」配套：
+       · CSS 负责让浏览器不进入选中态（原生长按选择因此不会启动）；
+       · 这里负责吃掉仍然可能冒出来的 contextmenu / selectstart，
+         覆盖个别机型 WebView 不认 user-select 的兜底。
+     输入类控件与 .selectable 区域必须放行，否则英文输入、选中改写都会坏。 */
+  const EDITABLE_SEL =
+    'input, textarea, select, [contenteditable="true"], [contenteditable=""], .selectable';
+
+  function isEditable(el) {
+    let node = el;
+    if (node && node.nodeType !== 1) node = node.parentElement;
+    if (!node || !node.closest) return false;
+    return !!node.closest(EDITABLE_SEL);
+  }
+
+  let selLocked = false;
+  function lockTextSelection() {
+    if (selLocked) return;
+    selLocked = true;
+    // 1) 系统长按菜单：复制 / 分享 / 全选 / AI 写作…
+    document.addEventListener('contextmenu', function (e) {
+      if (!isEditable(e.target)) e.preventDefault();
+    }, { passive: false });
+    // 2) 拖选 / 长按进入选中态（连指针拖选一并挡掉，展示文字不需要被框选）
+    document.addEventListener('selectstart', function (e) {
+      if (!isEditable(e.target)) e.preventDefault();
+    }, { passive: false });
+  }
+
   /* ----------------------------- 导出 ----------------------------- */
   global.U = {
     $: $, $$: $$,
@@ -400,6 +430,7 @@
     fmtDateLabel: fmtDateLabel, fmtDue: fmtDue, isOverdue: isOverdue,
     greeting: greeting, todayLabel: todayLabel,
     toast: toast, haptic: haptic, beep: beep,
+    isEditable: isEditable, lockTextSelection: lockTextSelection,
     icon: icon, QUADS: QUADS, quad: quad, classify: classify, parseNatural: parseNatural
   };
 })(window);

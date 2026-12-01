@@ -108,6 +108,36 @@ svg { display: block; }
 /* hidden 属性优先级最高：避免被 display:flex/grid 覆盖 */
 [hidden] { display: none !important; }
 
+/* ---------- 长按文本选中策略（全局统一约束） ----------
+   背景：Android WebView 下长按任意文字会走原生文本选择，弹出「复制/分享/全选」菜单
+        与左右选择手柄；对展示型文字来说这是误触噪音，也显得廉价。
+   策略：默认全站不可选中；仅在「输入类控件」与显式标记 .selectable 的区域放开，
+        保证输入框的光标、选中、剪切/复制/粘贴、系统编辑菜单完全正常。
+   注意：这里只管「选中」，不影响点击、触摸滚动、长按拖拽（拖拽由 JS 手势处理）。 */
+html,
+body {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;   /* WebKit：屏蔽长按弹出的事件菜单 */
+  -webkit-user-drag: none;
+}
+
+/* 输入类控件：必须保留系统选中与编辑菜单 */
+input,
+textarea,
+select,
+[contenteditable="true"],
+[contenteditable=""],
+.selectable,
+.selectable * {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  -webkit-user-drag: auto;
+}
+
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* ---------- 3. 骨架布局 ---------- */

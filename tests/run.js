@@ -278,6 +278,30 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'www/js/app.js'), 'utf8');
 ok(appSrc.includes('moreBtn.hidden = !onSched'), '更多按钮仅日程页显示');
 ok(appSrc.includes('Schedule.closeMore'), '离开日程页时收起更多菜单');
 
+/* ---------------- 全局：非输入区域禁用长按选中 ---------------- */
+describe('长按选中：CSS 全局关闭 + 输入类放开');
+const cssSrc = fs.readFileSync(path.join(ROOT, 'www/css/style.css'), 'utf8');
+ok(/html,\s*body\s*\{[^}]*-webkit-user-select:\s*none/.test(cssSrc),
+  'html/body 禁止文本选中（含 -webkit- 前缀）');
+ok(/html,\s*body\s*\{[^}]*user-select:\s*none/.test(cssSrc),
+  'html/body 标准 user-select: none');
+ok(cssSrc.includes('-webkit-touch-callout: none'), '屏蔽 WebKit 长按事件菜单');
+ok(/input,\s*textarea,\s*select,[\s\S]{0,240}?user-select:\s*text/.test(cssSrc),
+  '输入类控件重新放开 user-select: text');
+ok(cssSrc.includes('.selectable'), '提供 .selectable 逃生口给需要复制的文本');
+
+describe('长按选中：JS 事件兜底');
+const utilSrc = fs.readFileSync(path.join(ROOT, 'www/js/util.js'), 'utf8');
+ok(utilSrc.includes('function isEditable'), 'util.js 提供 isEditable 判定');
+ok(utilSrc.includes("'contextmenu'"), '拦截 contextmenu（系统复制/分享菜单）');
+ok(utilSrc.includes("'selectstart'"), '拦截 selectstart（长按进入选中态）');
+ok(utilSrc.includes('isEditable: isEditable'), 'isEditable 已导出');
+ok(utilSrc.includes('lockTextSelection: lockTextSelection'), 'lockTextSelection 已导出');
+ok(utilSrc.includes('EDITABLE_SEL'), '输入类选择器集中定义，避免各处遗漏');
+ok(appSrc.includes('U.lockTextSelection()'), 'app.js 启动时装配全局选中锁');
+ok(appSrc.indexOf('U.lockTextSelection()') < appSrc.indexOf('S.init()'),
+  '选中锁在数据初始化之前装配（先于任何渲染）');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

@@ -208,6 +208,9 @@
   /* ========================= 启动 ========================= */
   function boot() {
     if (global.Perf) global.Perf.startBoot();
+    // 最先装上：非输入区域禁止长按选中 / 系统文本菜单，避免后续渲染出来的
+    // 卡片、空状态、统计数字等文字仍能被长按唤起选择手柄。
+    if (U.lockTextSelection) U.lockTextSelection();
     S.init();
     applyTheme();
     bind();
