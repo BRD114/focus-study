@@ -13,7 +13,8 @@
   const HOUR_H_MIN = 24;      // 缩到最小：7:00–23:00 十六小时也能一屏看完
   const HOUR_H_MAX = 110;
   const SNAP = 15;            // 拖拽吸附分钟
-  const DEFAULT_DUR = 45;     // 新建日程默认时长
+  const NEW_EVENT_DUR = 120;  // 新建日程默认跨度：2 小时（9:00–11:00）
+  const DEFAULT_DUR = 45;     // 任务估算缺失时的兜底时长（排期用，勿与上面混用）
   const SCROLL_PAD = 4;       // .wk__scroll 的 padding-top
 
   let view = 'week';
@@ -33,6 +34,14 @@
   function startHour() { return U.clamp(parseInt(S.settings.schedStartHour, 10) || 7, 0, 12); }
   function endHour() { return U.clamp(parseInt(S.settings.schedEndHour, 10) || 23, 14, 24); }
   function ppm() { return hourH / 60; }              // 每分钟像素
+  /* 新建日程的默认结束时间：开始 + 2 小时。
+     time 输入框上界按 23:45 收（对齐 SNAP），避免出现 24:00 这种非法值；
+     若被上界压到不晚于开始时间，退化为 +15 分钟，保证表单一开始就合法。 */
+  function defaultEndMin(start) {
+    const CAP = 23 * 60 + 45;
+    const end = Math.min(CAP, start + NEW_EVENT_DUR);
+    return end > start ? end : Math.min(CAP, start + SNAP);
+  }
   function termEndKey() {
     const start = S.settings.termStart || U.dayKey(U.startOfWeek());
     const weeks = U.clamp(parseInt(S.settings.termWeeks, 10) || 18, 1, 30);
@@ -333,7 +342,7 @@
     U.$('#evTitle').value = ev ? ev.title : '';
     U.$('#evDate').value = ev ? ev.date : (key || anchor);
     U.$('#evStart').value = U.fmtHM(ev ? ev.start : 9 * 60);
-    U.$('#evEnd').value = U.fmtHM(ev ? ev.end : 9 * 60 + DEFAULT_DUR);
+    U.$('#evEnd').value = U.fmtHM(ev ? ev.end : defaultEndMin(9 * 60));
     U.$('#evPlace').value = ev ? ev.place : '';
     U.$('#evNote').value = ev ? ev.note : '';
     U.$('#evRepeat').checked = ev ? ev.repeat === 'weekly' : false;
@@ -780,7 +789,7 @@
       const start = pointerMinute(col, e.clientY);
       openEvent(null, col.dataset.key, true);
       U.$('#evStart').value = U.fmtHM(start);
-      U.$('#evEnd').value = U.fmtHM(Math.min(endHour() * 60, start + DEFAULT_DUR));
+      U.$('#evEnd').value = U.fmtHM(defaultEndMin(start));
       return;
     }
   }

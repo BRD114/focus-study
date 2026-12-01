@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.2.3.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.3.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.3/Focus-1.2.3.apk)
+安装包：**`dist/Focus-1.2.4.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.4.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.4/Focus-1.2.4.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.3.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.4.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.2.3.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.4.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.2.3.apk
+# 产物：dist/Focus-1.2.4.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,15 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.2.3（当前）—— 修正日程空状态文案
+### v1.2.4（当前）—— 新建日程默认 2 小时
+
+- **默认跨度 45 分钟 → 2 小时**：新建日程的时间默认是「09:00 – 11:00」，
+  不再需要每次手动拖长结束时间；编辑已有日程仍显示其真实时间。
+- **点空白格同样 2 小时**：在周视图空白时间段点一下，结束时间 = 开始 + 2 小时，
+  临近午夜时自动收到 23:45，保证表单一开始就是合法区间。
+- 默认时长和「任务排期的兜底时长（45 分钟）」拆成两个常量，互不影响。
+
+### v1.2.3 —— 修正日程空状态文案
 
 - 空状态提示里的「用下方『导入任务』『识别课表』」改为「用顶部『更多』里的……」，
   与 v1.2.2 把按钮上移到顶栏后的实际位置一致。
