@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.1.8.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.8.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.8/Focus-1.1.8.apk)
+安装包：**`dist/Focus-1.1.9.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.9.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.9/Focus-1.1.9.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.8.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.9.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.1.8.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.1.9.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.1.8.apk
+# 产物：dist/Focus-1.1.9.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,15 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.1.8（当前）—— 去掉日程块左侧竖色条
+### v1.1.9（当前）—— 修复「大学喘语」识别错误 + 当前时间线对齐
+
+- **课名形近字纠错**：OCR 常把「大学英语」读成「大学喘语 / 大学喘英」，
+  新增课名专用形近字纠正（`喘 → 英`），识别阶段自动纠正为「大学英语」；
+  带学期版本（一/二/三/四）的仍在下拉里供用户选，不自动拍板。
+- **当前时间线对齐**：蓝色时间指针原来没把左侧 40px 时间轴列算进去，整体偏左；
+  现在改用 `calc` 精确落在「今天」那一列，指针右端正好压在该列右边界线上。
+
+### v1.1.8 —— 去掉日程块左侧竖色条
 
 - 按用户反馈去掉日程块左侧的竖色条，块内文字直接左对齐、留白更均衡；
   象限语义色保留在浅色底和「课」字标签上，整体更清爽。

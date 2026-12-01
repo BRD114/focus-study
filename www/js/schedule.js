@@ -149,9 +149,9 @@
     let nowLine = '';
     const todayIdx = keys.indexOf(U.dayKey());
     if (todayIdx >= 0 && nowMin >= sh * 60 && nowMin <= eh * 60) {
-      const left = (todayIdx * 100) / 7;
-      nowLine = '<div class="wk__now" style="top:calc(var(--hour) * ' + ((nowMin - sh * 60) / 60).toFixed(4) + ');left:' +
-        left.toFixed(3) + '%;width:' + (100 / 7).toFixed(3) + '%"><i></i></div>';
+      // 左侧有 40px 时间轴列，7 列区域从 40px 才开始；
+      // left/width 用 calc 精确落在「今天」那一列，右端正好压在该列右边界线上
+      nowLine = '<div class="wk__now" style="top:calc(var(--hour) * ' + ((nowMin - sh * 60) / 60).toFixed(4) + ');left:calc(40px + (100% - 40px) * ' + todayIdx + ' / 7);width:calc((100% - 40px) / 7)"><i></i></div>';
     }
 
     return '<div class="wk">' +

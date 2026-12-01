@@ -297,6 +297,26 @@
     return { text: t, fixes: fixes, raw: r.raw, warn: warn };
   }
 
+  /** 课名专用形近字：OCR 常把「英语」的「英」读成「喘」（大学喘语 / 大学喘英） */
+  const TITLE_CHAR = {
+    '喘语': '英语',
+    '喘英': '英语',
+    '喘': '英'
+  };
+
+  function tidyTitle(input) {
+    const r = tidy(input, 'title');
+    let t = r.text;
+    const fixes = r.fixes;
+    const before = t;
+    // 词级优先，再兜底单字，避免「喘英」被单字替换成「英英」
+    Object.keys(TITLE_CHAR).forEach(function (k) {
+      if (t.indexOf(k) >= 0) { t = t.split(k).join(TITLE_CHAR[k]); }
+    });
+    if (t !== before) fixes.push('形近字');
+    return { text: t, fixes: fixes, raw: r.raw };
+  }
+
   /* ---------------- 2. 课名匹配 ---------------- */
 
   // 预处理词典：base / version
@@ -403,7 +423,7 @@
 
   /** 一次性把一行纠正好 */
   function fixRow(title, place) {
-    const t = tidy(title, 'title');
+    const t = tidyTitle(title);
     const p = tidyPlace(place || '');
     const out = {
       title: t.text,
@@ -430,6 +450,7 @@
     fixCode: fixCodeRun,
     tidy: tidy,
     tidyPlace: tidyPlace,
+    tidyTitle: tidyTitle,
     suggest: suggest,
     fixRow: fixRow,
     sim: sim,
