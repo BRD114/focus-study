@@ -140,7 +140,7 @@
     const empty = weekHas ? '' :
       '<div class="wk__empty" style="top:calc(var(--hour) * ' + (9 - sh) + ')">' +
         '<b>这一周还没有安排</b>' +
-        '<span>点空白时间格新建，或用下方「导入任务」「识别课表」</span>' +
+        '<span>点空白时间格新建，或用顶部「更多」里的「导入任务」「识别课表」</span>' +
       '</div>';
 
     // 当前时间线
