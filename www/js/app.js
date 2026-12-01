@@ -55,6 +55,13 @@
     currentPage = page;
     U.$$('.page').forEach(function (p) { p.classList.toggle('is-active', p.dataset.page === page); });
     U.$$('.tab').forEach(function (t) { t.classList.toggle('is-active', t.dataset.page === page); });
+    // 顶栏 + 按钮的语义跟随当前页（INFO-2）
+    const addBtn = U.$('#btnQuickAdd');
+    if (addBtn) {
+      addBtn.setAttribute('aria-label', page === 'schedule' ? '新建日程' : '新建任务');
+      addBtn.style.opacity = page === 'stats' || page === 'me' ? '0' : '';
+      addBtn.style.pointerEvents = page === 'stats' || page === 'me' ? 'none' : '';
+    }
     updateTop();
     // 切换后刷新对应页面数据
     if (page === 'stats') global.Stats.render();
@@ -115,15 +122,17 @@
     S.saveNow();
   }
 
-  /* ========================= 全量刷新 ========================= */
+  /* ========================= 按页隔离刷新（PERF-1） =========================
+   * 数据变更后只重绘当前激活页；非激活页在切换时由 go() 负责刷新。
+   * 这样勾选一个任务不再全量重建 6 个模块，数据量上来也不卡。 */
   const renderAll = U.debounce(function () {
-    global.Tasks.render();
-    global.Todo.render();
-    global.Focus.render();
-    global.Stats.render();
-    global.Settings.render();
-    if (currentPage === 'schedule') global.Schedule.render();
     updateTop();
+    if (currentPage === 'tasks') global.Tasks.render();
+    else if (currentPage === 'schedule') global.Schedule.render();
+    else if (currentPage === 'todo') global.Todo.render();
+    else if (currentPage === 'focus') global.Focus.render();
+    else if (currentPage === 'stats') global.Stats.render();
+    else if (currentPage === 'me') global.Settings.render();
   }, 40);
 
   /* ========================= 原生返回键 ========================= */
@@ -191,6 +200,7 @@
 
   /* ========================= 启动 ========================= */
   function boot() {
+    if (global.Perf) global.Perf.startBoot();
     S.init();
     applyTheme();
     bind();
@@ -205,6 +215,7 @@
     seedIfNeeded();
     go('tasks');
     renderAll();
+    if (global.Perf) global.Perf.endBoot();
 
     // 直达入口（便于调试 / 分享到某个页面）：index.html?page=stats&theme=dark
     try {

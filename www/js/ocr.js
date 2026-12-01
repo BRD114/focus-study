@@ -1180,7 +1180,17 @@
     const sum = $('#scanSum');
     if (!box) return;
     if (!rows.length) {
-      box.innerHTML = '<p class="imp__empty">还没有识别到内容。可以点下面的「手动加一节」，或换一张截图重试。</p>';
+      box.innerHTML =
+        '<div class="imp__guide">' +
+          '<b>没读到课程，可能是截图不合要求</b>' +
+          '<ul>' +
+            '<li>请截取「完整的一周课表」，别只截某一天或半屏；</li>' +
+            '<li>避免斜拍、反光、阴影遮挡，尽量正对屏幕；</li>' +
+            '<li>把截图裁掉无关的页眉页脚，只留课程表区域。</li>' +
+          '</ul>' +
+          '<p>也可以直接点下面的「手动加一节」，逐条填进来。</p>' +
+        '</div>' +
+        '<p class="imp__empty">还没有识别到内容。可以点下面的「手动加一节」，或换一张截图重试。</p>';
       if (sum) sum.textContent = '';
       setStep('result');
       return;
@@ -1481,6 +1491,7 @@
 
     // 同一周重识别 → 覆盖那一周的非重复课，避免同一节课叠成两份
     const drop = plainCoursesInWeek(ws).map(function (ev) { return ev.id; });
+    S.beginBulkUndo();                       // 覆盖导入前拍快照，导入后可一键回滚
     if (drop.length) S.deleteEvents(drop);
 
     S.addEventsBulk(list);
@@ -1494,7 +1505,8 @@
     const pending = rows.filter(function (r) { return r.sug && r.sug.ambiguous; }).length;
     U.toast('已导入 ' + list.length + ' 节课到' + where +
       (repeat ? '，每周重复到 ' + until : '') +
-      (pending ? '；' + pending + ' 条课名还没选版本' : ''));
+      (pending ? '；' + pending + ' 条课名还没选版本' : ''),
+      5600, { action: '撤销', onAction: function () { S.undo(); } });
   }
 
   global.Ocr = {

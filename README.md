@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.1.9.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.9.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.9/Focus-1.1.9.apk)
+安装包：**`dist/Focus-1.2.0.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.0.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.0/Focus-1.2.0.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.9.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.0.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.1.9.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.0.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.1.9.apk
+# 产物：dist/Focus-1.2.0.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,29 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.1.9（当前）—— 修复「大学喘语」识别错误 + 当前时间线对齐
+### v1.2.0（当前）—— 体验重构：性能地基 + 交互重做 + 数据安全 + 端侧 AI
+
+本次按深度体验评审报告，把 P0–P3 的改进全部落地：
+
+- **性能地基（P0）**：
+  - 落盘改为**分 key**（tasks/todos/goals/sessions/events/settings 各自一个 key），
+    每次变更只写「脏」分区，不再整份 state 反复序列化；
+  - 渲染改为**按当前页隔离**，数据变化只重绘激活页，勾选任务不再全量重建 6 个模块。
+- **删除可撤销（P1）**：任务 / 日程 / 待办 / 目标删除改为软删除 + 全局「撤销」按钮，
+  5 秒内可还原；课表覆盖导入、归档清理也可一键回滚。
+- **任务交互重做（P1）**：点卡片主体 = 完成，编辑收敛到独立「⋯」按钮；
+  新增拖动把手 + 空象限「拖到这里」提示；矩阵每象限默认只显示前 5 条 + 「还有 N 项」，
+  并提供「只看未完成」开关；勾选完成加划掉淡出过渡动画。
+- **数据安全（P1）**：退出 / 切后台自动备份到应用专属目录（保留最近 5 份）；
+  「导出数据」产出 JSON + 可读 Markdown 摘要，附换机恢复步骤。
+- **打磨（P2/P3）**：圆环过渡节奏、拖拽 ghost 改 transform、深度专注短按唤出「结束」按钮、
+  识别失败给出具体引导、任务/待办职责说明、深色主题对比度、中断时长区分、
+  目标里程碑、历史数据清理、本地埋点（启动耗时 / 异常）。
+- **端侧 AI**：任务输入一句话自动解析「截止时间 + 预计番茄数」并建议回填（纯规则、零联网）；
+  效率复盘升级为含中断分析的洞察式文案。
+- 回归测试扩展至 **134 项断言**；versionCode 18，sw v13。
+
+### v1.1.9 —— 修复「大学喘语」识别错误 + 当前时间线对齐
 
 - **课名形近字纠错**：OCR 常把「大学英语」读成「大学喘语 / 大学喘英」，
   新增课名专用形近字纠正（`喘 → 英`），识别阶段自动纠正为「大学英语」；

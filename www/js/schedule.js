@@ -818,8 +818,22 @@
     body.addEventListener('touchcancel', pinchEnd, { passive: true });
 
     U.$('#btnSchedAdd').addEventListener('click', function () { openEvent(null, anchor); });
-    U.$('#btnSchedImport').addEventListener('click', openImport);
-    U.$('#btnSchedScan').addEventListener('click', function () { global.Ocr.openWizard(); });
+    U.$('#btnSchedImport').addEventListener('click', function () { toggleMore(); openImport(); });
+    U.$('#btnSchedScan').addEventListener('click', function () { toggleMore(); global.Ocr.openWizard(); });
+    // 「更多」菜单展开/收起（INFO-3）
+    const moreBtn = U.$('#btnSchedMore'), moreMenu = U.$('#schedMoreMenu');
+    function toggleMore(force) {
+      const show = force == null ? moreMenu.hidden : force;
+      moreMenu.hidden = !show;
+      moreBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
+      moreBtn.classList.toggle('is-on', show);
+    }
+    if (moreBtn) {
+      moreBtn.addEventListener('click', function () { toggleMore(); });
+      document.addEventListener('click', function (e) {
+        if (!moreMenu.hidden && !e.target.closest('#schedActions')) toggleMore(false);
+      });
+    }
 
     // 导入面板
     U.$('#importBody').addEventListener('change', function (e) {
@@ -864,9 +878,10 @@
     U.$('#evSave').addEventListener('click', saveEvent);
     U.$('#evDelete').addEventListener('click', function () {
       if (!editingId) return;
+      const ev = S.events.find(function (x) { return x.id === editingId; });
       S.deleteEvent(editingId);
       global.Sheet.close('#eventSheet');
-      U.toast('已删除');
+      U.toast('已删除「' + (ev ? ev.title : '') + '」', 5000, { action: '撤销', onAction: function () { S.undo(); } });
     });
     U.$$('#eventSheet [data-close]').forEach(function (n) {
       n.addEventListener('click', function () { global.Sheet.close('#eventSheet'); });

@@ -177,6 +177,60 @@ ok(sched.includes("left:calc(40px + (100% - 40px) * ' + todayIdx + ' / 7)"),
 ok(sched.includes("width:calc((100% - 40px) / 7)"),
   '时间线 width = 一列宽，右端对齐今天那列右边界');
 
+/* =====================================================================
+ * 5. 自然语言录入解析（AI 场景 A，端侧规则）
+ * ===================================================================== */
+describe('自然语言：时间 + 番茄数解析');
+
+require(path.join(ROOT, 'www/js/util.js'));
+const NL = global.U.parseNatural;
+
+// 番茄数
+eq(NL('背 200 词，3 个番茄').est, 3, '「3 个番茄」→ est 3');
+eq(NL('明晚8点交实验报告').est, null, '无番茄词 → est null');
+eq(NL('刷题 ×4').est, 4, '「×4」→ est 4');
+
+// 日期 + 时刻
+const now = new Date();
+function dueOf(text) {
+  const r = NL(text);
+  return r && r.due ? new Date(r.due) : null;
+}
+const t1 = dueOf('明晚8点交实验报告');
+ok(t1, '「明晚8点」能解析出时间');
+if (t1) {
+  eq(t1.getHours(), 20, '「明晚8点」→ 20 点');
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+  eq(t1.getDate(), tomorrow.getDate(), '「明晚」→ 明天');
+}
+const t2 = dueOf('今天下午3点半开会');
+ok(t2 && t2.getHours() === 15 && t2.getMinutes() === 30, '「下午3点半」→ 15:30');
+const t3 = dueOf('后天中午前背完 200 词');
+ok(t3 && t3.getHours() === 12, '「后天中午」→ 12 点');
+
+// 无日期词 → 不解析（不瞎猜）
+eq(NL('整理高数错题').due, null, '无时间词 → due null');
+eq(NL('整理高数错题').est, null, '无番茄词 → est null');
+
+describe('自然语言：周几解析');
+const t4 = dueOf('周五交开题报告');
+ok(t4, '「周五」能解析出日期');
+if (t4) {
+  // 解析出的应是本周五或下周五（未来），星期几=周五(5)
+  eq(t4.getDay(), 5, '「周五」→ 星期 5');
+  ok(t4.getTime() >= U.startOfDay(), '不会解析到过去（至少是今天之后）');
+}
+
+describe('接线：tasks.js 面板接入 parseNatural');
+const tasksSrc = fs.readFileSync(path.join(ROOT, 'www/js/tasks.js'), 'utf8');
+ok(tasksSrc.includes('U.parseNatural(title)'), 'tasks.js 调用了 parseNatural');
+ok(tasksSrc.includes('nat.due && !dueInput.value'), '有时间且未手动填截止时才回填');
+ok(tasksSrc.includes('nat.est'), '识别番茄数回填 est');
+
+describe('接线：perf.js 埋点模块存在');
+const perfSrc = fs.readFileSync(path.join(ROOT, 'www/js/perf.js'), 'utf8');
+ok(perfSrc.includes('boot') && perfSrc.includes('error'), 'perf.js 记录启动耗时与未捕获异常');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

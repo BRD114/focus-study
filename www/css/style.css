@@ -58,8 +58,8 @@
   --plane-dot: #1C222C;        /* 深色下压暗，避免像星点抢视线 */
 
   --ink: #EAEDF2;
-  --ink-2: #A4ACBA;
-  --ink-3: #6E7684;
+  --ink-2: #AAB2C0;
+  --ink-3: #7A8290;
 
   --accent: #5B8CFF;
   --accent-ink: #0A1428;
@@ -227,6 +227,14 @@ svg { display: block; }
 }
 .section-title__meta { font-size: 11px; font-weight: 400; color: var(--ink-3); }
 
+/* 页面顶部职责说明（LAY-1） */
+.page-tip {
+  margin: 14px 4px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -361,6 +369,15 @@ svg { display: block; }
 
 /* ---------- 7. 任务矩阵 ---------- */
 .page__head { flex: 0 0 auto; padding-top: 2px; }
+.page__head-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.overview-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--ink-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 .overview {
   display: flex; align-items: center; gap: 10px;
   margin-top: 12px;
@@ -603,7 +620,58 @@ svg { display: block; }
 .task__pin { color: var(--accent); flex: 0 0 auto; align-self: center; }
 .task.is-pinned { background: var(--accent-soft); }
 .task.is-pinned .task__title { font-weight: 600; }
+
+/* 编辑按钮（…）：主体点击=完成，编辑收敛到这里（IA-1） */
+.task__more {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  width: 26px; height: 26px;
+  margin: -3px -4px -3px 0;
+  border: 0; background: transparent;
+  color: var(--ink-3);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  opacity: .7;
+  transition: opacity .16s, background .16s;
+}
+.task:active .task__more, .task:hover .task__more { opacity: 1; }
+.task__more:active { background: var(--surface-3); }
+
+/* 拖动把手：明确的「可拖动」入口（IA-2） */
+.task__grip {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--ink-3);
+  opacity: .35;
+  display: grid; place-items: center;
+  padding: 2px 0;
+  transition: opacity .16s;
+  cursor: grab;
+}
+.task:hover .task__grip, .task.is-press .task__grip { opacity: .7; }
+
+/* 折叠展开按钮（INFO-1） */
+.quad__more {
+  flex: 0 0 auto;
+  align-self: stretch;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 5px 2px 3px;
+  text-align: left;
+}
+.quad__more:active { opacity: .6; }
+
 .task.is-enter { animation: taskIn .26s var(--ease) both; }
+/* 勾选完成：划掉 + 淡出 + 收缩（AN-1） */
+.task.is-completing { animation: taskOut .24s var(--ease) both; pointer-events: none; }
+@keyframes taskOut {
+  0%   { opacity: 1; transform: none; max-height: 120px; }
+  55%  { opacity: .55; }
+  100% { opacity: 0; transform: translateX(6px) scale(.97); max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+}
 /* 落位确认：描边闪一下再消失 */
 .task.is-settle { animation: taskSettle .7s var(--ease); }
 @keyframes taskSettle {
@@ -617,6 +685,7 @@ svg { display: block; }
 
 .drag-ghost {
   position: fixed;
+  left: 0; top: 0;
   z-index: 900;
   pointer-events: none;
   display: flex; align-items: center; gap: 6px;
@@ -627,8 +696,8 @@ svg { display: block; }
   border: 1px solid var(--accent-line);
   box-shadow: var(--shadow-md);
   font-size: 12px;
-  transform: rotate(-1.5deg);
   opacity: .96;
+  will-change: transform;
 }
 /* 六点抓手：告诉用户这张卡正在被拖 */
 .drag-ghost__grip {
@@ -744,6 +813,36 @@ body.is-dragging .task { cursor: grabbing; }
 .goal-item__bar { height: 3px; border-radius: 3px; background: var(--surface-3); margin-top: 6px; overflow: hidden; }
 .goal-item__bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .goal-item__meta { font-size: 10px; color: var(--ink-3); margin-top: 4px; }
+/* 目标里程碑（PAIN-4） */
+.goal-ms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.goal-ms__item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.goal-ms__check {
+  width: 15px; height: 15px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  display: grid; place-items: center;
+  color: transparent;
+}
+.goal-ms__check svg { width: 9px; height: 9px; }
+.goal-ms__item.is-done .goal-ms__check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.goal-ms__item.is-done .goal-ms__text { color: var(--ink-3); text-decoration: line-through; }
 .goal-item__del, .todo-item__del { color: var(--ink-3); padding: 4px; }
 .empty-hint {
   padding: 20px 14px;
@@ -766,7 +865,7 @@ body.is-dragging .task { cursor: grabbing; }
 .timer-ring__track { stroke: var(--line); }
 .timer-ring__bar {
   stroke: var(--accent);
-  transition: stroke-dashoffset .4s linear, stroke .2s;
+  transition: stroke-dashoffset .22s linear, stroke .2s;
 }
 .timer-face {
   position: absolute; inset: 0;
@@ -1136,6 +1235,25 @@ body.is-dragging .task { cursor: grabbing; }
   transition: opacity .3s;
 }
 .deep__hint.is-holding { opacity: .5; }
+/* 短按唤出时显示的「结束」按钮兜底（IA-3） */
+.deep__exit {
+  position: fixed;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  letter-spacing: 2px;
+  padding: 8px 22px;
+  border-radius: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .4s;
+}
+.deep.is-revealed .deep__exit { opacity: .55; pointer-events: auto; }
+.deep.is-revealed .deep__exit:active { opacity: .9; }
 
 /* ---------- 14. Toast ---------- */
 .toast {
@@ -1143,7 +1261,7 @@ body.is-dragging .task { cursor: grabbing; }
   left: 50%;
   bottom: calc(var(--nav-h) + 30px + env(safe-area-inset-bottom));
   transform: translate(-50%, 14px);
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: 22px;
   background: rgba(23, 26, 40, .92);
   color: #F5F7FA;
@@ -1157,9 +1275,26 @@ body.is-dragging .task { cursor: grabbing; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
+.toast__msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.toast__act {
+  flex: 0 0 auto;
+  border: 0;
+  background: rgba(255,255,255,.16);
+  color: #7FA6FF;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.toast__act:active { background: rgba(255,255,255,.28); }
 [data-theme="dark"] .toast { background: rgba(240, 243, 248, .95); color: #14171F; }
-.toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+[data-theme="dark"] .toast__act { background: rgba(20,23,31,.08); color: #2E5FE8; }
+.toast.is-show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
 /* ---------- 15. 无障碍 / 动效降级 ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -1769,9 +1904,9 @@ body.is-dragging .task { cursor: grabbing; }
   display: flex;
   gap: 7px;
   padding: 0 14px;
+  position: relative;
 }
 .sact {
-  flex: 1;
   height: 38px;
   display: inline-flex;
   align-items: center;
@@ -1782,13 +1917,42 @@ body.is-dragging .task { cursor: grabbing; }
   border-radius: 11px;
   transition: transform .14s var(--ease), background .15s;
 }
+.sact--main { flex: 1; background: var(--accent); color: var(--accent-ink); }
 .sact:active { transform: scale(.97); }
-.sact--ghost {
+/* 更多按钮（INFO-3） */
+.sact--more {
+  flex: 0 0 38px;
   color: var(--ink-2);
   background: var(--surface);
   border: 1px solid var(--line);
 }
-.sact--main { background: var(--accent); color: var(--accent-ink); }
+.sact--more.is-on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.sched-more {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 8px);
+  min-width: 150px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+}
+.sched-more__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  border-radius: 9px;
+  text-align: left;
+}
+.sched-more__item:active { background: var(--surface-2); color: var(--ink); }
 
 /* ---------- 拖拽预览 ---------- */
 .drag-ghost--task, .drag-ghost--ev {
@@ -1821,6 +1985,20 @@ body.is-dragging .task { cursor: grabbing; }
   padding: 30px 10px;
   line-height: 1.7;
 }
+/* 识别失败引导（IA-5） */
+.imp__guide {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.imp__guide b { color: var(--ink); font-size: 12.5px; }
+.imp__guide ul { margin: 8px 0 6px; padding-left: 18px; }
+.imp__guide li { margin: 3px 0; }
+.imp__guide p { margin-top: 6px; color: var(--ink-3); font-size: 11px; }
 .imp__group { margin-bottom: 14px; }
 .imp__head {
   display: flex;

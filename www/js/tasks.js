@@ -15,6 +15,9 @@
   let suggestQ = 0;        // 智能建议的象限：只做提示，绝不自动切换选中态
   let userPickedQ = false; // 用户是否手动选过象限
   let view = 'matrix';     // matrix | list
+  let hideDone = false;    // 矩阵视图「仅显示未完成」（INFO-1）
+  const COLLAPSE_N = 5;    // 矩阵每象限默认只显示前 N 条
+  const collapsed = {};    // 每象限是否已展开（回到折叠默认，不持久化）
 
   /* ========================= 通用 Stepper ========================= */
   function bindStepper(node, onChange) {
@@ -83,10 +86,16 @@
       '<div class="task' + (t.done ? ' is-done' : '') + (t.pinned && !t.done ? ' is-pinned' : '') +
         (animate ? ' is-enter' : '') + '" data-id="' + t.id + '">' +
         '<button class="task__check" data-act="toggle" type="button" aria-label="完成">' + U.icon('check') + '</button>' +
-        '<div class="task__main" data-act="edit">' +
+        '<div class="task__main">' +
           '<p class="task__title">' + U.escapeHtml(t.title) + '</p>' +
           metaHtml(t) +
         '</div>' +
+        '<button class="task__more" data-act="edit" type="button" aria-label="编辑任务">' +
+          '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>' +
+        '</button>' +
+        '<span class="task__grip" data-act="drag" aria-hidden="true" title="拖动排序">' +
+          '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>' +
+        '</span>' +
         (t.pinned && !t.done ? '<span class="task__pin">' + U.icon('pin') + '</span>' : '') +
       '</div>';
   }
@@ -108,27 +117,37 @@
       '</div>';
 
     wrap.innerHTML = axes + U.QUADS.map(function (m) {
-      const list = tasksOf(m.q);
+      let list = tasksOf(m.q);
+      const total = list.length;
+      if (hideDone) list = list.filter(function (t) { return !t.done; });
       const done = list.filter(function (t) { return t.done; }).length;
-      const ratio = list.length ? Math.round(done / list.length * 100) : 0;
-      const body = list.length
-        ? list.map(function (t) { return taskHtml(t, false); }).join('')
+      const ratio = total ? Math.round(list.filter(function (t) { return t.done; }).length / total * 100) : 0;
+
+      // 折叠：超过阈值且未展开时只显示前 N 条（INFO-1）
+      const overflow = list.length > COLLAPSE_N && !collapsed[m.q];
+      const shown = overflow ? list.slice(0, COLLAPSE_N) : list;
+
+      const body = shown.length
+        ? shown.map(function (t) { return taskHtml(t, false); }).join('')
         : '<div class="quad__empty">' + emptyHint(m.q) + '</div>';
       return '' +
         '<section class="quad" data-q="' + m.q + '" style="grid-area:' + P[m.q] + '">' +
           '<header class="quad__head">' +
             '<span class="quad__no" aria-hidden="true">' + NUM[m.q] + '</span>' +
             '<h3 class="quad__title">' + m.name + '</h3>' +
-            '<span class="quad__count">' + done + '/' + list.length + '</span>' +
+            '<span class="quad__count">' + done + '/' + total + '</span>' +
             '<button class="quad__add" data-add="' + m.q + '" type="button" aria-label="在此象限添加任务">' +
               U.icon('plus') + '</button>' +
           '</header>' +
           // 进度紧贴标题：区域底部要留给坐标轴，别在轴旁边再画一条平行线
           '<div class="quad__foot">' +
             '<div class="quad__track"><i style="width:' + ratio + '%"></i></div>' +
-            '<span class="quad__ratio">' + (list.length ? ratio + '%' : '—') + '</span>' +
+            '<span class="quad__ratio">' + (total ? ratio + '%' : '—') + '</span>' +
           '</div>' +
           '<div class="quad__body" data-drop="' + m.q + '">' + body + '</div>' +
+          (overflow
+            ? '<button class="quad__more" type="button" data-expand="' + m.q + '">还有 ' + (list.length - COLLAPSE_N) + ' 项</button>'
+            : '') +
         '</section>';
     }).join('');
 
@@ -144,10 +163,10 @@
 
   function emptyHint(q) {
     return {
-      1: '暂无急事<br>很稳',
-      2: '主线区空着<br>加一道今天的题',
-      3: '暂无杂事',
-      4: '很好<br>别往里加东西'
+      1: '暂无急事<br>很稳<br><i>拖到这里</i>',
+      2: '主线区空着<br>加一道今天的题<br><i>拖到这里</i>',
+      3: '暂无杂事<br><i>拖到这里</i>',
+      4: '很好<br>别往里加东西<br><i>拖到这里</i>'
     }[q] || '暂无任务';
   }
 
@@ -279,8 +298,10 @@
     if (!drag) return;
     const maxX = Math.max(4, (global.innerWidth || 360) - drag.gw - 4);
     // 触屏时把预览抬到手指上方，避免被自己的手挡住落点
-    drag.ghost.style.left = U.clamp(x - drag.gw / 2, 4, maxX) + 'px';
-    drag.ghost.style.top = Math.max(4, y - (drag.touch ? drag.gh + 16 : drag.gh / 2)) + 'px';
+    // 用 transform 定位，避免每帧写 left/top 触发布局重排（AN-3）
+    const px = U.clamp(x - drag.gw / 2, 4, maxX);
+    const py = Math.max(4, y - (drag.touch ? drag.gh + 16 : drag.gh / 2));
+    drag.ghost.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0) rotate(-1.5deg)';
   }
 
   /** 指针下方属于哪个区域 / 插到哪两张卡片之间 */
@@ -433,7 +454,8 @@
       if (e.button > 0 || drag) return;
       const card = e.target.closest ? e.target.closest('.task') : null;
       if (!card || !card.closest('#matrix, #listView')) return;
-      if (e.target.closest('[data-act="toggle"]')) return;   // 勾选不进入拖拽
+      // 勾选圆点 / 编辑按钮不进入拖拽；主体和把手可长按拖
+      if (e.target.closest('[data-act="toggle"], [data-act="edit"]')) return;
       if (U.$('.sheet.is-open')) return;
 
       clearPress();
@@ -445,6 +467,11 @@
         timer: 0
       };
       card.classList.add('is-press');
+      // 把手：按住立即进入拖拽（无需长按），是明确的「可拖动」入口
+      if (e.target.closest('[data-act="drag"]')) {
+        startDrag(card, e.clientX, e.clientY, e.pointerType === 'touch');
+        return;
+      }
       if (!press.mouse) {
         const target = card;
         press.timer = setTimeout(function () {
@@ -505,19 +532,31 @@
         if (justDragged) { e.stopPropagation(); return; }
         const addBtn = e.target.closest('[data-add]');
         if (addBtn) { openAdd(parseInt(addBtn.dataset.add, 10)); return; }
+        const expandBtn = e.target.closest('[data-expand]');
+        if (expandBtn) { collapsed[parseInt(expandBtn.dataset.expand, 10)] = true; render(); return; }
+        const editBtn = e.target.closest('[data-act="edit"]');
         const toggleBtn = e.target.closest('[data-act="toggle"]');
-        const editArea = e.target.closest('[data-act="edit"]');
         const card = e.target.closest('.task');
         if (!card) return;
-        if (toggleBtn) {
-          const id = card.dataset.id;
-          const t = S.tasks.find(function (x) { return x.id === id; });
-          S.toggleTask(id);
-          U.haptic(t && t.done ? 'light' : 'success');
-          if (t && t.done) U.toast('完成，继续保持');
+        const id = card.dataset.id;
+        const t = S.tasks.find(function (x) { return x.id === id; });
+        if (editBtn) { openEdit(id); return; }
+        // 点主体 / 勾选圆点 = 完成（IA-1）
+        if (toggleBtn || e.target.closest('.task__main')) {
+          if (t && !t.done) {
+            // 完成：先播放划掉+淡出动画，动画结束再真正切换（AN-1）
+            card.classList.add('is-completing');
+            U.haptic('success');
+            setTimeout(function () {
+              S.toggleTask(id);
+              U.toast('完成，继续保持');
+            }, 220);
+          } else {
+            S.toggleTask(id);
+            U.haptic('light');
+          }
           return;
         }
-        if (editArea) openEdit(card.dataset.id);
       });
     }
     bindClicks(U.$('#matrix'));
@@ -539,6 +578,15 @@
         if (!btn) return;
         view = btn.dataset.view;
         U.$$('.seg__btn', seg).forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        render();
+      });
+    }
+
+    // —— 仅显示未完成（INFO-1）——
+    const hideDoneInput = U.$('#hideDone');
+    if (hideDoneInput) {
+      hideDoneInput.addEventListener('change', function () {
+        hideDone = hideDoneInput.checked;
         render();
       });
     }
@@ -577,7 +625,22 @@
       const due = dueInput.value ? new Date(dueInput.value).getTime() : null;
       const r = U.classify(title, noteInput.value, due);
       suggest.hidden = false;
-      suggestText.textContent = '建议 · ' + r.reason;
+
+      // 自然语言录入（AI 场景 A）：抽出时间/番茄数做「建议回填」，绝不自动保存
+      const nat = U.parseNatural(title);
+      let extra = '';
+      if (nat && nat.timeText && !editingId) {
+        if (nat.due && !dueInput.value) {
+          dueInput.value = toLocalInput(nat.due);
+          extra = '；识别到「' + nat.timeText + '」已填入截止时间';
+        }
+        if (nat.est && parseInt(U.$('.stepper__val', U.$('#fEst')).textContent, 10) === 0) {
+          global.Stepper.set(U.$('#fEst'), nat.est);
+          extra += (extra ? '，' : '；') + '预计 ' + nat.est + ' 个番茄';
+        }
+      }
+
+      suggestText.textContent = '建议 · ' + r.reason + extra;
       // 关键：这里不再调用 selectQuad —— 建议只提示，选哪个象限由用户决定
       suggestQ = r.q;
       syncSuggestUse();
@@ -618,10 +681,10 @@
     const delBtn = U.$('#sheetDelete');
     if (delBtn) delBtn.addEventListener('click', function () {
       if (!editingId) return;
-      if (!window.confirm('删除这个任务？删除后不可恢复。')) return;
+      const t = S.tasks.find(function (x) { return x.id === editingId; });
       S.deleteTask(editingId);
       closeSheet('#taskSheet');
-      U.toast('已删除');
+      U.toast('已删除「' + (t ? t.title : '') + '」', 5000, { action: '撤销', onAction: function () { S.undo(); } });
     });
 
     // —— 预计番茄数 ——

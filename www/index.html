@@ -38,9 +38,15 @@
     <!-- ======== 1. 四象限任务 ======== -->
     <section class="page is-active" data-page="tasks" id="page-tasks">
       <div class="page__head">
-        <div class="seg" id="tasksSeg" role="tablist">
-          <button class="seg__btn is-active" data-view="matrix" type="button">四象限</button>
-          <button class="seg__btn" data-view="list" type="button">清单</button>
+        <div class="page__head-row">
+          <div class="seg" id="tasksSeg" role="tablist">
+            <button class="seg__btn is-active" data-view="matrix" type="button">四象限</button>
+            <button class="seg__btn" data-view="list" type="button">清单</button>
+          </div>
+          <label class="overview-toggle" id="hideDoneToggle" title="矩阵视图只显示未完成任务">
+            <span>只看未完成</span>
+            <input class="switch switch--sm" type="checkbox" id="hideDone">
+          </label>
         </div>
         <div class="overview" id="tasksOverview"><!-- 完成进度概览 --></div>
       </div>
@@ -90,25 +96,32 @@
         <div class="tray__list" id="trayList"><!-- 待安排任务 chips --></div>
       </div>
 
-      <div class="sched-actions">
-        <button class="sact sact--ghost" id="btnSchedImport" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>
-          导入任务
-        </button>
-        <button class="sact sact--ghost" id="btnSchedScan" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
-          识别课表
+      <div class="sched-actions" id="schedActions">
+        <button class="sact sact--more" id="btnSchedMore" type="button" aria-label="更多日程操作" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
         </button>
         <button class="sact sact--main" id="btnSchedAdd" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           新建日程
         </button>
+        <div class="sched-more" id="schedMoreMenu" hidden>
+          <button class="sched-more__item" id="btnSchedImport" type="button">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>
+            导入任务
+          </button>
+          <button class="sched-more__item" id="btnSchedScan" type="button">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+            识别课表
+          </button>
+        </div>
       </div>
     </section>
 
     <!-- ======== 3. 日程待办 ======== -->
     <section class="page" data-page="todo" id="page-todo">
       <div class="card checkin" id="checkinCard"><!-- 打卡条 --></div>
+
+      <p class="page-tip">这里记「当天」的轻量小事，不评象限、不排期；需要长期推进的事去「任务」里做四象限规划。</p>
 
       <h2 class="section-title">今日重点</h2>
       <div class="stack" id="todayFocus"><!-- 置顶 / 今日到期任务 --></div>
@@ -307,10 +320,14 @@
           <span class="row__label">清空全部数据</span>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </button>
+        <button class="row row--btn" id="btnArchive" type="button">
+          <span class="row__label">清理 30 天前已完成任务与 90 天前日程</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
       </div>
 
       <div class="about">
-        <p class="about__name">Focus · 专注 1.1.9</p>
+        <p class="about__name">Focus · 专注 1.2.0</p>
         <p class="about__desc">无广告 · 无推送 · 无社区 · 全本地存储</p>
       </div>
     </section>
@@ -577,6 +594,7 @@
     <div class="deep__time" id="deepTime"></div>
     <div class="deep__label" id="deepLabel">专注中</div>
     <div class="deep__hint" id="deepHint">长按 2 秒结束</div>
+    <button class="deep__exit" id="deepExit" type="button">结束并记录</button>
   </div>
 </div>
 
@@ -584,6 +602,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="js/util.js"></script>
+<script src="js/perf.js"></script>
 <script src="js/store.js"></script>
 <script src="js/tasks.js"></script>
 <script src="js/schedule.js"></script>

@@ -560,6 +560,12 @@
       hint.classList.remove('is-holding');
     });
 
+    // 短按唤出倒计时时，给一个明确的「结束」按钮兜底（IA-3）
+    U.$('#deepExit').addEventListener('click', function () {
+      if (!deep.active) return;
+      exitDeep(false);
+    });
+
     // 深度底色设置变化时同步
     global.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && deep.active) exitDeep(false);

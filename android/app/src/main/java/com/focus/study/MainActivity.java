@@ -47,6 +47,8 @@ import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -775,6 +777,38 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        /** 自动备份：把 JSON 写到应用专属目录 backup/，只保留最近 5 份（PAIN-1） */
+        @JavascriptInterface
+        public void saveBackup(final String json, final String filename) {
+            // 文件 IO 直接在工作线程做，不切 UI
+            try {
+                File dir = new File(getExternalFilesDir(null), "backup");
+                if (!dir.exists() && !dir.mkdirs()) return;
+                File f = new File(dir, filename);
+                FileOutputStream fos = new FileOutputStream(f);
+                try {
+                    fos.write(json.getBytes("UTF-8"));
+                } finally {
+                    fos.close();
+                }
+                // 只保留最近 5 份，避免无限膨胀
+                File[] files = dir.listFiles();
+                if (files != null && files.length > 5) {
+                    java.util.Arrays.sort(files, new java.util.Comparator<File>() {
+                        @Override public int compare(File a, File b) {
+                            return Long.compare(b.lastModified(), a.lastModified());
+                        }
+                    });
+                    for (int i = 5; i < files.length; i++) {
+                        // 只删 .json 备份文件，绝不误删其它
+                        if (files[i].getName().endsWith(".json")) files[i].delete();
+                    }
+                }
+            } catch (Throwable ignored) {
+                // 备份失败不打扰用户，静默跳过
+            }
         }
 
         /** 页面里需要重载时（目前仅诊断用） */

@@ -124,15 +124,26 @@
     el.innerHTML = shown.map(function (g) {
       const pct = U.clamp(g.progress || 0, 0, 100);
       const days = Math.max(1, Math.round((Date.now() - g.createdAt) / U.DAY_MS));
+      const ms = g.milestones || [];
+      const hasMs = ms.length > 0;
       return '<div class="goal-item" data-id="' + g.id + '" style="opacity:' + (g.archived ? .55 : 1) + '">' +
         '<div style="flex:1;min-width:0">' +
           '<div class="goal-item__title">' + U.escapeHtml(g.title) + (g.archived ? ' · 已归档' : '') + '</div>' +
           '<div class="goal-item__bar"><i style="width:' + pct + '%"></i></div>' +
-          '<div class="goal-item__meta">进度 ' + pct + '% · 已坚持 ' + days + ' 天</div>' +
+          '<div class="goal-item__meta">' + (hasMs ? '里程碑 ' + ms.filter(function (m) { return m.done; }).length + '/' + ms.length : '进度 ' + pct + '%') +
+            ' · 已坚持 ' + days + ' 天</div>' +
+          // 里程碑清单（PAIN-4）
+          '<div class="goal-ms">' + ms.map(function (m) {
+            return '<button class="goal-ms__item' + (m.done ? ' is-done' : '') + '" data-mid="' + m.id + '" type="button">' +
+              '<span class="goal-ms__check">' + U.icon('check') + '</span>' +
+              '<span class="goal-ms__text">' + U.escapeHtml(m.text) + '</span></button>';
+          }).join('') + '</div>' +
         '</div>' +
         (g.archived
           ? '<button class="goal-item__del" data-act="restore" type="button" style="font-size:11px;color:var(--accent)">恢复</button>'
-          : '<button class="goal-item__del" data-act="step" type="button" style="font-size:11px;color:var(--accent)">+10%</button>') +
+          : '<button class="goal-item__del" data-act="addms" type="button" style="font-size:11px;color:var(--accent)">＋里程碑</button>') +
+        (!hasMs && !g.archived
+          ? '<button class="goal-item__del" data-act="step" type="button" style="font-size:11px;color:var(--accent)">+10%</button>' : '') +
         '<button class="goal-item__del" data-act="del" type="button" aria-label="删除">' + U.icon('x') + '</button>' +
       '</div>';
     }).join('');
@@ -170,8 +181,10 @@
       if (!row) return;
       const id = row.dataset.id;
       if (e.target.closest('[data-act="del"]')) {
+        const t = S.state.todos.find(function (x) { return x.id === id; });
         S.deleteTodo(id);
         U.haptic('light');
+        U.toast('已删除「' + (t ? t.title : '') + '」', 5000, { action: '撤销', onAction: function () { S.undo(); } });
       } else {
         S.toggleTodo(id);
         U.haptic('success');
@@ -196,10 +209,22 @@
         renderGoals();
         return;
       }
+      const msBtn = e.target.closest('[data-mid]');
+      if (msBtn) {
+        const row = e.target.closest('[data-id]');
+        S.toggleMilestone(row.dataset.id, msBtn.dataset.mid);
+        U.haptic('light');
+        const g = S.state.goals.find(function (x) { return x.id === row.dataset.id; });
+        if (g && g.progress >= 100) U.toast('目标达成，已归档');
+        return;
+      }
       const row = e.target.closest('[data-id]');
       if (!row) return;
       const id = row.dataset.id;
-      if (e.target.closest('[data-act="step"]')) {
+      if (e.target.closest('[data-act="addms"]')) {
+        const text = window.prompt('里程碑名称（如「完成第 3 章」「刷完真题」）：');
+        if (text && text.trim()) { S.addMilestone(id, text.trim()); U.haptic('light'); }
+      } else if (e.target.closest('[data-act="step"]')) {
         S.stepGoal(id, 10);
         U.haptic('light');
         const g = S.state.goals.find(function (x) { return x.id === id; });
@@ -207,7 +232,9 @@
       } else if (e.target.closest('[data-act="restore"]')) {
         S.archiveGoal(id);
       } else if (e.target.closest('[data-act="del"]')) {
-        if (window.confirm('删除这个目标？')) S.deleteGoal(id);
+        const g = S.state.goals.find(function (x) { return x.id === id; });
+        S.deleteGoal(id);
+        U.toast('已删除「' + (g ? g.title : '') + '」', 5000, { action: '撤销', onAction: function () { S.undo(); } });
       }
     });
 

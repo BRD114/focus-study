@@ -250,6 +250,19 @@
     if (st >= 3) items.push('已连续打卡 ' + st + ' 天，节奏正在形成，别断在明天。');
     else if (focus > 0) items.push('打卡 ' + st + ' 天。连续性是效率的复利，先守住每天 25 分钟。');
 
+    /* 6. 中断情况（PAIN-3）：区分完整番茄与碎片专注 */
+    const sessions = S.sessionsBetween(p.from, p.to).filter(function (s) { return s.mode !== 'break'; });
+    const broken = sessions.filter(function (s) { return s.completed === false; });
+    const brokenMin = broken.reduce(function (a, s) { return a + s.minutes; }, 0);
+    if (broken.length && brokenMin >= 15) {
+      items.push('本期有 ' + broken.length + ' 次中断（共 ' + U.fmtMinutes(brokenMin) + '）。被打断的时间不算完整番茄，下次试着把手机关静音、先把打断源收走。');
+    }
+
+    /* 7. 收尾鼓励：克制、不鸡汤 */
+    if (focus > 0) {
+      items.push('把最难的 ' + (pomo > 0 ? pomo : 1) + ' 个番茄放在状态最好的时段，比拉长总时长更值。');
+    }
+
     el.innerHTML = items.map(function (t) { return '<li>' + U.escapeHtml(t) + '</li>'; }).join('');
   }
 

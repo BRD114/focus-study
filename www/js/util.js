@@ -135,13 +135,38 @@
 
   /* ----------------------------- 提示 / 反馈 ----------------------------- */
   let toastTimer = null;
-  function toast(msg, ms) {
+  function hideToast() {
+    const el = $('#toast');
+    if (el) el.classList.remove('is-show');
+  }
+  /**
+   * 通用提示条。
+   * opts.action 存在时渲染一个「撤销/恢复」按钮（PAIN-2 软删除撤销用）。
+   */
+  function toast(msg, ms, opts) {
     const el = $('#toast');
     if (!el) return;
-    el.textContent = msg;
-    el.classList.add('is-show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('is-show'); }, ms || 1900);
+    if (opts && opts.action) {
+      el.innerHTML = '';
+      const span = document.createElement('span');
+      span.className = 'toast__msg';
+      span.textContent = msg;
+      const btn = document.createElement('button');
+      btn.className = 'toast__act';
+      btn.type = 'button';
+      btn.textContent = opts.action;
+      btn.addEventListener('click', function () {
+        try { if (opts.onAction) opts.onAction(); } catch (e) { console.error(e); }
+        hideToast();
+      });
+      el.appendChild(span);
+      el.appendChild(btn);
+    } else {
+      el.textContent = msg;
+    }
+    el.classList.add('is-show');
+    toastTimer = setTimeout(hideToast, ms || 1900);
   }
 
   /** 轻震动：优先走原生桥，其次 WebView 的标准 API */
@@ -271,6 +296,97 @@
     };
   }
 
+  /* ----------------------------- 自然语言录入解析 -----------------------------
+   * AI 场景 A（端侧，零联网）：从一句话里抽出「截止时间」和「预计番茄数」，
+   * 只做建议回填，绝不自动保存。
+   * 返回 { due: 时间戳|null, est: 番茄数|null, timeText: 命中的时间片段 }
+   * ------------------------------------------------------------------- */
+  const NL_DAY = {
+    '今天': 0, '今日': 0, '今儿': 0,
+    '明天': 1, '明日': 1, '明早': 1, '明晚': 1, '明个': 1,
+    '后天': 2, '大后天': 3
+  };
+  const NL_WEEK = {
+    '周一': 1, '星期二': 2, '周二': 2, '星期三': 3, '周三': 3,
+    '星期四': 4, '周四': 4, '星期五': 5, '周五': 5, '星期六': 6, '周六': 6,
+    '星期日': 0, '周日': 0, '星期天': 0
+  };
+  // 时段词 → 兜底小时（无具体时刻时用）
+  const NL_PERIOD = {
+    '凌晨': 2, '早上': 8, '早晨': 8, '上午': 9, '中午': 12,
+    '下午': 14, '傍晚': 18, '晚上': 20, '夜里': 22
+  };
+  // 需要 +12 的时段（12 小时制「X点」按此修正到下午/晚上）
+  const NL_PM = /下午|晚上|傍晚|夜里|今晚|明晚|晚|夜/;
+  const NL_AM = /凌晨|早上|早晨|上午|明早|早/;
+
+  function parseNatural(text) {
+    const s = String(text || '');
+    let due = null, est = null, timeText = '';
+
+    // 1) 番茄数：`N 个番茄` / `N 番茄` / `×N`
+    let m = s.match(/([1-9]\d?)\s*个?\s*番茄/);
+    if (!m) m = s.match(/[×xX]\s*([1-9]\d?)\s*$/);
+    if (m) est = U.clamp(parseInt(m[1], 10), 1, 12);
+
+    // 2) 日期基准：今天/明天/后天/周X/下周X
+    let baseDay = null, baseText = '';
+    const dayHit = Object.keys(NL_DAY).filter(function (k) { return s.indexOf(k) >= 0; })
+      .sort(function (a, b) { return b.length - a.length; })[0];
+    if (dayHit) { baseDay = NL_DAY[dayHit]; baseText = dayHit; }
+
+    if (baseDay == null) {
+      const wkHit = Object.keys(NL_WEEK).filter(function (k) { return s.indexOf(k) >= 0; })
+        .sort(function (a, b) { return b.length - a.length; })[0];
+      if (wkHit) {
+        const target = NL_WEEK[wkHit];
+        const todayWd = (new Date().getDay() + 6) % 7;  // 周一=0 … 周日=6
+        const targetIdx = (target + 6) % 7;              // 转成周一=0 的编号
+        let diff = targetIdx - todayWd;
+        if (diff < 0) diff += 7;                          // 本周已过则顺延到下周
+        if (s.indexOf('下周') >= 0) diff += 7;
+        baseDay = diff; baseText = wkHit + (diff > 6 ? '（下周）' : '');
+      }
+    }
+
+    if (baseDay == null) return { due: null, est: est, timeText: '' };
+
+    // 3) 具体时刻：`X点` / `X点半` / `X:X` / 时段词兜底
+    const cnNum = { 零: 0, 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+    let hour = null, minute = 0;
+    const hm = s.match(/([01]?\d|2[0-3])\s*[:：]\s*([0-5]\d)/);
+    const clock = s.match(/([01]?\d|2[0-3]|零|一|两|二|三|四|五|六|七|八|九|十)[点时]\s*(半|一刻|三刻)?/);
+    if (hm) {
+      hour = parseInt(hm[1], 10); minute = parseInt(hm[2], 10);
+      // H:MM 且小于 13 时，若有下午/晚上时段词则 +12
+      if (hour < 13 && NL_PM.test(s)) hour += 12;
+      timeText = hm[0];
+    } else if (clock) {
+      const raw = clock[1];
+      hour = cnNum[raw] != null ? cnNum[raw] : parseInt(raw, 10);
+      if (clock[2] === '半') minute = 30;
+      else if (clock[2] === '一刻') minute = 15;
+      else if (clock[2] === '三刻') minute = 45;
+      // 12 小时制「X点」：按时段词修正到下午/晚上
+      if (hour < 13 && NL_PM.test(s)) hour += 12;
+      timeText = clock[0];
+    } else {
+      // 没有具体时刻，按时段词兜底
+      const fixHit = Object.keys(NL_PERIOD).filter(function (k) { return s.indexOf(k) >= 0; })
+        .sort(function (a, b) { return b.length - a.length; })[0];
+      if (fixHit) { hour = NL_PERIOD[fixHit]; timeText = fixHit; }
+    }
+
+    const d = new Date();
+    d.setHours(hour == null ? 12 : hour, minute, 0, 0);
+    d.setDate(d.getDate() + baseDay);
+
+    // 已过去则顺延一天（避免解析出一个过去的时间点）
+    if (baseDay === 0 && d.getTime() < Date.now()) d.setDate(d.getDate() + 1);
+
+    return { due: d.getTime(), est: est, timeText: (baseText || '') + (timeText ? ' ' + timeText : '') };
+  }
+
   /* ----------------------------- 导出 ----------------------------- */
   global.U = {
     $: $, $$: $$,
@@ -284,6 +400,6 @@
     fmtDateLabel: fmtDateLabel, fmtDue: fmtDue, isOverdue: isOverdue,
     greeting: greeting, todayLabel: todayLabel,
     toast: toast, haptic: haptic, beep: beep,
-    icon: icon, QUADS: QUADS, quad: quad, classify: classify
+    icon: icon, QUADS: QUADS, quad: quad, classify: classify, parseNatural: parseNatural
   };
 })(window);

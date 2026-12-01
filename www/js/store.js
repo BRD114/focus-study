@@ -9,6 +9,10 @@
   const U = global.U;
   const KEY = 'focus.study.v1';
   const VERSION = 1;
+  // 分 key 落盘：主 key 只存轻量 meta（settings/timer/版本/seed），重数据拆到独立 key，
+  // 每次变更只写「脏」分区，避免整份 state 反复 JSON.stringify（PERF-2）。
+  const SPLIT_KEYS = ['tasks', 'todos', 'goals', 'sessions', 'events'];
+  function splitKey(name) { return KEY + '.' + name; }
 
   const DEFAULT_SETTINGS = {
     focusMin: 25,          // 专注时长
@@ -50,12 +54,31 @@
   const listeners = { change: [], tick: [] };
   let storageOK = true;
 
+  /* 软删除撤销快照（PAIN-2）：只保留「最近一次」删除/覆盖，5 秒内可还原 */
+  let undoSnap = null;
+
   /* ----------------------------- 持久化 ----------------------------- */
+  let legacyRaw = false;
   function readRaw() {
+    legacyRaw = false;
     try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
+      const main = localStorage.getItem(KEY);
+      if (!main) return null;
+      const m = JSON.parse(main);
+      if (!m || m.__split !== 1) { legacyRaw = true; return m; }  // 旧单 key 全量格式
+      // 新分 key 格式：meta 来自主 key，重数据来自分 key
+      const s = {
+        version: m.version, createdAt: m.createdAt, seeded: m.seeded,
+        settings: m.settings, timer: m.timer,
+        tasks: [], todos: [], goals: [], sessions: [], events: []
+      };
+      SPLIT_KEYS.forEach(function (k) {
+        try {
+          const v = localStorage.getItem(splitKey(k));
+          if (v != null) s[k] = JSON.parse(v);
+        } catch (e) { /* 单个分区损坏时按空处理，主流程不崩 */ }
+      });
+      return s;
     } catch (e) {
       console.warn('[store] 读取本地数据失败，将使用空数据', e);
       storageOK = false;
@@ -63,10 +86,34 @@
     }
   }
 
+  /* 脏分区标记：changed() 根据变更类型标记，writeNow 只写脏分区 */
+  const dirty = {};
+  function markDirty(name) { dirty[name] = true; }
+  function markAllDirty() {
+    dirty.meta = true;
+    SPLIT_KEYS.forEach(function (k) { dirty[k] = true; });
+  }
+  function clearDirty() { for (var k in dirty) delete dirty[k]; }
+
+  function writeMeta() {
+    localStorage.setItem(KEY, JSON.stringify({
+      __split: 1,
+      version: state.version,
+      createdAt: state.createdAt,
+      seeded: state.seeded,
+      settings: state.settings,
+      timer: state.timer
+    }));
+  }
+
   function writeNow() {
     if (!storageOK) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      if (dirty.meta) writeMeta();
+      SPLIT_KEYS.forEach(function (k) {
+        if (dirty[k]) localStorage.setItem(splitKey(k), JSON.stringify(state[k]));
+      });
+      clearDirty();
     } catch (e) {
       console.warn('[store] 写入失败', e);
       storageOK = false;
@@ -231,7 +278,9 @@
   function deleteEvent(id) {
     const i = state.events.findIndex(function (x) { return x.id === id; });
     if (i < 0) return;
+    const removed = state.events[i];
     state.events.splice(i, 1);
+    undoSnap = { type: 'event', index: i, item: removed };
     changed({ type: 'event:delete', id: id });
   }
 
@@ -260,7 +309,22 @@
       try { fn(payload); } catch (e) { console.error('[store] listener error', e); }
     });
   }
+  /* 变更类型 → 需要落盘的分区 */
+  function partsForType(type) {
+    const t = String(type || '').split(':')[0];
+    const map = {
+      task: ['tasks'], todo: ['todos'], goal: ['goals'],
+      session: ['sessions', 'tasks'],   // addSession 会累计 task.spent
+      event: ['events'],
+      settings: ['meta'], timer: ['meta'],
+      import: null, reset: null
+    };
+    if (map[t] === null) { markAllDirty(); return; }
+    (map[t] || ['meta', 'tasks', 'todos', 'goals', 'sessions', 'events']).forEach(markDirty);
+  }
+
   function changed(meta) {
+    partsForType(meta && meta.type);
     writeSoon();
     emit('change', meta || {});
   }
@@ -301,10 +365,15 @@
   function deleteTask(id) {
     const i = state.tasks.findIndex(function (x) { return x.id === id; });
     if (i < 0) return;
+    const removed = state.tasks[i];
+    const linkedEvents = state.events.filter(function (e) { return e.taskId === id; })
+      .map(function (e) { return e.id; });
     state.tasks.splice(i, 1);
     if (state.timer && state.timer.taskId === id) state.timer.taskId = null;
     // 任务删了，日程里保留时间块但解除关联，避免出现指向空任务的条目
     state.events.forEach(function (e) { if (e.taskId === id) e.taskId = null; });
+    markDirty('events');   // 解除关联也会改到 events 分区
+    undoSnap = { type: 'task', index: i, item: removed, linkedEvents: linkedEvents };
     changed({ type: 'task:delete', id: id });
   }
 
@@ -394,7 +463,9 @@
   function deleteTodo(id) {
     const i = state.todos.findIndex(function (x) { return x.id === id; });
     if (i < 0) return;
+    const removed = state.todos[i];
     state.todos.splice(i, 1);
+    undoSnap = { type: 'todo', index: i, item: removed };
     changed({ type: 'todo:delete' });
   }
 
@@ -402,14 +473,44 @@
   function addGoal(title) {
     const text = String(title || '').trim().slice(0, 60);
     if (!text) return null;
-    const goal = { id: U.uid('g'), title: text, progress: 0, archived: false, createdAt: Date.now() };
+    const goal = { id: U.uid('g'), title: text, progress: 0, archived: false, createdAt: Date.now(), milestones: [] };
     state.goals.unshift(goal);
     changed({ type: 'goal:add' });
     return goal;
   }
+  /** 目标里程碑（PAIN-4）：有里程碑时进度由里程碑完成度自动算，不再手动 +10% */
+  function addMilestone(goalId, text) {
+    const g = state.goals.find(function (x) { return x.id === goalId; });
+    const t = String(text || '').trim().slice(0, 40);
+    if (!g || !t) return null;
+    g.milestones = g.milestones || [];
+    g.milestones.push({ id: U.uid('m'), text: t, done: false });
+    recalcGoalProgress(g);
+    changed({ type: 'goal:milestone' });
+    return g;
+  }
+  function toggleMilestone(goalId, mid) {
+    const g = state.goals.find(function (x) { return x.id === goalId; });
+    if (!g) return;
+    const m = (g.milestones || []).find(function (x) { return x.id === mid; });
+    if (!m) return;
+    m.done = !m.done;
+    recalcGoalProgress(g);
+    changed({ type: 'goal:milestone' });
+  }
+  function recalcGoalProgress(g) {
+    const ms = g.milestones || [];
+    if (ms.length) {
+      const done = ms.filter(function (m) { return m.done; }).length;
+      g.progress = Math.round(done / ms.length * 100);
+      if (g.progress >= 100) g.archived = true;
+    }
+  }
   function stepGoal(id, delta) {
     const g = state.goals.find(function (x) { return x.id === id; });
     if (!g) return;
+    // 有里程碑的目标不手动步进（进度由里程碑决定）
+    if ((g.milestones || []).length) return;
     g.progress = U.clamp((g.progress || 0) + delta, 0, 100);
     if (g.progress >= 100) g.archived = true;
     changed({ type: 'goal:step' });
@@ -423,8 +524,62 @@
   function deleteGoal(id) {
     const i = state.goals.findIndex(function (x) { return x.id === id; });
     if (i < 0) return;
+    const removed = state.goals[i];
     state.goals.splice(i, 1);
+    undoSnap = { type: 'goal', index: i, item: removed };
     changed({ type: 'goal:delete' });
+  }
+
+  /* ============================ 撤销（软删除还原） ============================ */
+  /** 课表覆盖导入前调用：给整份 events 拍快照，导入后可一键回滚 */
+  function beginBulkUndo() {
+    undoSnap = { type: 'bulk-events', before: state.events.slice() };
+  }
+  function hasUndo() { return !!undoSnap; }
+  /** 撤销最近一次删除 / 覆盖，返回是否成功 */
+  function undo() {
+    if (!undoSnap) return false;
+    const snap = undoSnap; undoSnap = null;
+    if (snap.type === 'task') {
+      state.tasks.splice(Math.min(snap.index, state.tasks.length), 0, snap.item);
+      if (snap.linkedEvents) snap.linkedEvents.forEach(function (id) {
+        const e = state.events.find(function (x) { return x.id === id; });
+        if (e) e.taskId = snap.item.id;
+      });
+      markDirty('events');
+      changed({ type: 'task:undo' });
+      return true;
+    }
+    if (snap.type === 'event') {
+      state.events.splice(Math.min(snap.index, state.events.length), 0, snap.item);
+      changed({ type: 'event:undo' });
+      return true;
+    }
+    if (snap.type === 'todo') {
+      state.todos.splice(Math.min(snap.index, state.todos.length), 0, snap.item);
+      changed({ type: 'todo:undo' });
+      return true;
+    }
+    if (snap.type === 'goal') {
+      state.goals.splice(Math.min(snap.index, state.goals.length), 0, snap.item);
+      changed({ type: 'goal:undo' });
+      return true;
+    }
+    if (snap.type === 'bulk-events') {
+      state.events = snap.before;
+      markDirty('events');
+      changed({ type: 'event:undo' });
+      return true;
+    }
+    if (snap.type === 'archive') {
+      state.tasks = snap.tasks;
+      state.events = snap.events;
+      markDirty('tasks');
+      markDirty('events');
+      changed({ type: 'archive:undo' });
+      return true;
+    }
+    return false;
   }
 
   /* ============================ 专注记录 ============================ */
@@ -509,20 +664,59 @@
   function importJSON(text) {
     const raw = JSON.parse(text);
     state = migrate(raw);
+    markAllDirty();
     writeNow();
     emit('change', { type: 'import' });
     return true;
   }
   function reset() {
     state = emptyState();
+    markAllDirty();
     writeNow();
     emit('change', { type: 'reset' });
+  }
+
+  /* ============================ 归档清理（PERF-4） ============================ */
+  /** 归档清理前拍快照（tasks + events），清理后可整体撤销 */
+  function beginArchiveUndo() {
+    undoSnap = { type: 'archive', tasks: state.tasks.slice(), events: state.events.slice() };
+  }
+  /** 清理 N 天前已结束的非重复日程，返回删除条数 */
+  function pruneOldEvents(daysAgo) {
+    const cutoff = U.dayKey(U.addDays(U.startOfDay(), -Math.max(1, daysAgo || 90)));
+    const before = state.events.length;
+    state.events = state.events.filter(function (e) {
+      if (e.repeat === 'weekly') return true;                 // 每周重复课保留
+      if (e.kind === 'course') return true;                    // 课程保留（可能跨学期）
+      return e.date >= cutoff;                                  // 普通日程：删太久以前的
+    });
+    const n = before - state.events.length;
+    if (n) { markDirty('events'); changed({ type: 'event:prune' }); }
+    return n;
+  }
+  /** 归档已完成任务（done 且完成超过 N 天），从任务列表移除，返回删除条数 */
+  function archiveDoneTasks(daysAgo) {
+    const cutoff = Date.now() - Math.max(1, daysAgo || 30) * U.DAY_MS;
+    const before = state.tasks.length;
+    state.tasks = state.tasks.filter(function (t) {
+      return !(t.done && t.doneAt && t.doneAt < cutoff);
+    });
+    const n = before - state.tasks.length;
+    if (n) { markDirty('tasks'); changed({ type: 'task:archive' }); }
+    return n;
   }
 
   /* ============================ 初始化 ============================ */
   function init() {
     const raw = readRaw();
     state = migrate(raw);
+    if (legacyRaw) {
+      // 一次性迁移：旧单 key 全量格式 → 拆成分 key 落盘
+      try {
+        SPLIT_KEYS.forEach(function (k) { localStorage.setItem(splitKey(k), JSON.stringify(state[k])); });
+        writeMeta();
+      } catch (e) { /* 迁移失败则下次变更再补写 */ }
+    }
     // 页面隐藏 / 退出前强制落盘，尽量避免丢数据
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') writeNow();
@@ -537,7 +731,7 @@
     init: init,
     on: on,
     emit: emit,
-    saveNow: writeNow,
+    saveNow: function () { markAllDirty(); writeNow(); },
     get state() { return state; },
     get tasks() { return state.tasks; },
     get events() { return state.events; },
@@ -551,10 +745,13 @@
     eventOnDay: eventOnDay, eventOfTask: eventOfTask, normalizeEvent: normalizeEvent,
     addTodo: addTodo, toggleTodo: toggleTodo, deleteTodo: deleteTodo,
     addGoal: addGoal, stepGoal: stepGoal, archiveGoal: archiveGoal, deleteGoal: deleteGoal,
+    addMilestone: addMilestone, toggleMilestone: toggleMilestone,
+    undo: undo, hasUndo: hasUndo, beginBulkUndo: beginBulkUndo,
     addSession: addSession, setTimer: setTimer, setSetting: setSetting,
     sessionsBetween: sessionsBetween, focusMinutesBetween: focusMinutesBetween,
     pomodoroCountBetween: pomodoroCountBetween, tasksDoneBetween: tasksDoneBetween,
     isCheckinDay: isCheckinDay, streak: streak, totalFocusMinutes: totalFocusMinutes,
-    exportJSON: exportJSON, importJSON: importJSON, reset: reset
+    exportJSON: exportJSON, importJSON: importJSON, reset: reset,
+    pruneOldEvents: pruneOldEvents, archiveDoneTasks: archiveDoneTasks, beginArchiveUndo: beginArchiveUndo
   };
 })(window);
