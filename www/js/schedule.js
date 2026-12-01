@@ -127,7 +127,7 @@
         const meta = U.fmtHM(ev.start) + (ev.place && durMin > 66 ? ' · ' + ev.place : '');
         blocks += '<button class="ev q' + ev.q + (ev.kind === 'course' ? ' ev--course' : '') + (ev.repeat ? ' ev--repeat' : '') + (compact ? ' ev--compact' : '') +
           '" data-act="ev" data-id="' + ev.id + '" data-key="' + k + '" type="button" ' +
-          'style="top:calc(var(--hour) * ' + (topMin / 60).toFixed(4) + ');height:calc(var(--hour) * ' + (durMin / 60).toFixed(4) + ' - 2px);' +
+          'style="top:calc(var(--hour) * ' + (topMin / 60).toFixed(4) + ');height:calc(var(--hour) * ' + (durMin / 60).toFixed(4) + ');' +
           'left:calc(' + left.toFixed(2) + '% + 1px);width:calc(' + w.toFixed(2) + '% - 2px)">' +
           '<span class="ev__bar"></span>' +
           '<span class="ev__title">' + U.escapeHtml(ev.title) + '</span>' +

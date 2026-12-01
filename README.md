@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.1.5.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.5.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.5/Focus-1.1.5.apk)
+安装包：**`dist/Focus-1.1.6.apk`**（3.2 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.1.6.apk](https://github.com/BRD114/focus-study/releases/download/v1.1.6/Focus-1.1.6.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.5.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.1.6.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.1.5.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.1.6.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.1.5.apk
+# 产物：dist/Focus-1.1.6.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,18 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.1.5（当前）—— 单节课固定 110 分钟 + 教室编号不再被改坏
+### v1.1.6（当前）—— 周视图整点结束的课下边缘对齐刻度线
+
+- **修时间对齐**：周视图日程块高度原来写成「时长 − 2px」，导致整点结束的课
+  （比如 10:10–12:00 那节）下边缘比 12:00 刻度线矮了一小截、留出一道缝。
+  现在高度按「时长 × 每小时高度」精确计算、不再扣那 2px，
+  整点结束的课，块下边缘正好压在对应整点刻度线上。
+- **不影响其它**：非整点结束的课、拖拽预览、双指缩放都走同一套比例计算，
+  没有固定像素偏移，缩放时依然对齐；块与块之间的横向间距保持不变。
+- **补回归测试**：`node tests/run.js` 新增接线断言（现 107 项），
+  锁死「日程块高度 = --hour × 分钟/60」这条规则，防止再被加回 -2px。
+
+### v1.1.5 —— 单节课固定 110 分钟 + 教室编号不再被改坏
 
 - **结束时间统一按 110 分钟**：以前是「节次栏最后一个开始时间 + 45 分钟」，
   于是 `10:10` 的课被算成 `11:55`、`08:00` 的课被算成 `08:45`，跨度乱七八糟。

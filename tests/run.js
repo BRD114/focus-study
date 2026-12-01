@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /* 回归测试（零依赖）：node tests/run.js
  *
- * 覆盖两件事：
+ * 覆盖三件事：
  *   1) 房号 / 教室编号必须原样保留字母与数字的组合、大小写和数字位数
  *      （S502 不能变 5502、L501 不能变 L5001）
  *   2) 单节课 110 分钟：10:10 → 12:00、08:00 → 09:50、14:00 → 15:50
+ *   3) 周视图日程块高度 = --hour × 分钟/60，不再扣 2px
+ *      （整点结束的课，块下边缘要正好压在整点刻度线上）
  */
 
 const fs = require('fs');
@@ -142,6 +144,19 @@ ok(/const PERIOD_MIN = 50/.test(ocr), 'ocr.js 里一节按 50 分钟');
 ok((ocr.match(/courseEnd\(/g) || []).length >= 4, 'ocr.js 的色块 / 网格 / 手动加行都走 courseEnd()');
 ok(!/s \+ PERIOD_MIN \* span/.test(ocr), '不再用「节数 × 45」估算结束时间');
 ok((ocr.match(/courseEnd\(/g) || []).length >= 1 && /rowIdx \* 60/.test(ocr), '默认节次表按 60 分钟一档递推');
+
+/* =====================================================================
+ * 4. 接线：周视图日程块高度不再被扣 2px（整点结束要对齐刻度线）
+ * ===================================================================== */
+describe('接线：schedule.js 日程块高度不再扣 2px');
+
+const sched = fs.readFileSync(path.join(ROOT, 'www/js/schedule.js'), 'utf8');
+ok(sched.includes("height:calc(var(--hour) * ' + (durMin / 60).toFixed(4) + ');"),
+  '日程块高度 = --hour × 分钟/60，不再 -2px');
+ok(!sched.includes("(durMin / 60).toFixed(4) + ' - 2px)"),
+  '旧的「- 2px」已移除');
+ok(sched.includes("hint.style.height = (dur * ppm()).toFixed(1) + 'px';"),
+  '拖拽预览高度与静态块一致（都不扣 2px）');
 
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
