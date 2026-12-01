@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+/* 回归测试（零依赖）：node tests/run.js
+ *
+ * 覆盖两件事：
+ *   1) 房号 / 教室编号必须原样保留字母与数字的组合、大小写和数字位数
+ *      （S502 不能变 5502、L501 不能变 L5001）
+ *   2) 单节课 110 分钟：10:10 → 12:00、08:00 → 09:50、14:00 → 15:50
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+/* ---------------- 极简断言 ---------------- */
+let pass = 0;
+const fails = [];
+let group = '';
+
+function describe(name) { group = name; }
+function ok(cond, label, extra) {
+  if (cond) { pass++; return; }
+  fails.push({ group, label, extra });
+}
+
+function eq(actual, expected, label) {
+  ok(actual === expected, label, '期望 ' + JSON.stringify(expected) + '，实际 ' + JSON.stringify(actual));
+}
+
+/* ---------------- 载入被测代码 ---------------- */
+// course.js 是浏览器 IIFE，用 window 当全局即可在 node 里跑
+global.window = global;
+require(path.join(ROOT, 'www/js/course.js'));
+const C = global.Course;
+
+const clock = (min) => String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+const digits = (s) => (String(s).match(/\d/g) || []).length;
+
+/* =====================================================================
+ * 1. 房号 / 教室
+ * ===================================================================== */
+describe('房号：字母 + 数字必须原样保留');
+
+const KEEP = [
+  ['S502', 'S502'],
+  ['s502', 's502'],
+  ['S507', 'S507'],
+  ['s507', 's507'],
+  ['L501', 'L501'],
+  ['L502', 'L502'],
+  ['l501', 'l501'],
+  ['A101', 'A101'],
+  ['B8001', 'B8001'],
+  ['4号楼1107', '4号楼1107'],
+  ['S502 S507', 'S502 S507'],
+  ['L501 L502', 'L501 L502'],
+  ['[S502]', 'S502'],
+  ['Office2010', 'Office2010'],
+  ['湖滨校区科技楼 S501', '湖滨校区科技楼 S501'],
+  ['4号楼 4105', '4号楼 4105']    // 中文楼栋 + 空格 + 房号不算同一个编号，不合并
+];
+
+KEEP.forEach(function (pair) {
+  const src = pair[0], want = pair[1];
+  const r = C.tidyPlace(src);
+  eq(r.text, want, 'tidyPlace(' + JSON.stringify(src) + ')');
+  eq(digits(r.text), digits(want), 'tidyPlace(' + JSON.stringify(src) + ') 数字位数不变');
+  ok(r.warn === '', 'tidyPlace(' + JSON.stringify(src) + ') 不应提示房号可疑');
+});
+
+describe('房号：字母被读成数字时只改那一个字符，不增不减');
+
+const FIX = [
+  ['110O7', '1107', '去多字'],    // O 映射成 0 后与左邻的 0 重复 → 多认的字，删掉
+  ['L5O01', 'L501', '去多字'],    // 同理，楼栋字母 L 不动
+  ['L5O2', 'L502', '数字纠字'],
+  ['L5o1', 'L501', '数字纠字'],
+  ['S5O2', 'S502', '数字纠字'],   // 开头的 S 是楼栋号，中间的 O 才是误读
+  ['20l5', '2015', '数字纠字'],
+  ['110l7', '11017', '数字纠字'],  // 位数不变：l 换成 1，不会多也不会少
+  ['S 502', 'S502', '合并编号'],   // OCR 把楼栋号拆开了
+  ['L 501', 'L501', '合并编号']
+];
+
+FIX.forEach(function (t) {
+  const r = C.tidyPlace(t[0]);
+  eq(r.text, t[1], 'tidyPlace(' + JSON.stringify(t[0]) + ')');
+  ok(r.fixes.indexOf(t[2]) >= 0, 'tidyPlace(' + JSON.stringify(t[0]) + ') 应记一笔「' + t[2] + '」',
+    '实际 ' + JSON.stringify(r.fixes));
+  eq(digits(r.text), digits(t[1]), 'tidyPlace(' + JSON.stringify(t[0]) + ') 数字位数不变');
+});
+
+describe('房号：不认识的字母形态一律不动');
+
+['L-501', '教1-201', '5号楼s502', 'S502-1'].forEach(function (src) {
+  const r = C.tidyPlace(src);
+  eq(r.text, src, 'tidyPlace(' + JSON.stringify(src) + ') 保持原样');
+});
+
+/* =====================================================================
+ * 2. 单节课 110 分钟
+ * ===================================================================== */
+describe('时长：单节课默认 110 分钟');
+
+const DUR = [
+  [10 * 60 + 10, 12 * 60, '10:10 → 12:00'],
+  [8 * 60, 9 * 60 + 50, '08:00 → 09:50'],
+  [9 * 60, 10 * 60 + 50, '09:00 → 10:50'],
+  [14 * 60, 15 * 60 + 50, '14:00 → 15:50'],
+  [16 * 60 + 10, 18 * 60, '16:10 → 18:00'],
+  [19 * 60, 20 * 60 + 50, '19:00 → 20:50']
+];
+
+DUR.forEach(function (t) {
+  const e = C.endOf(t[0], null);
+  eq(e, t[1], t[2]);
+  eq(e - t[0], 110, t[2] + ' 时长');
+});
+
+describe('时长：节次读数只用来「多占一节」才顺延');
+
+eq(C.endOf(10 * 60 + 10, 11 * 60 + 10), 12 * 60, '10:10 起、第二节 11:10 起 → 仍是 12:00');
+eq(C.endOf(8 * 60, 9 * 60), 9 * 60 + 50, '08:00 起、第二节 09:00 起 → 09:50');
+eq(C.endOf(10 * 60 + 10, 12 * 60 + 10), 13 * 60, '三节连排（第三节 12:10 起）→ 13:00');
+eq(C.endOf(10 * 60 + 10, 14 * 60), 12 * 60, '节次读成 14:00（明显串行）→ 忽略，仍 12:00');
+eq(C.endOf(8 * 60, 6 * 60), 9 * 60 + 50, '节次比开始还早 → 忽略');
+
+describe('时长：边界');
+
+eq(C.endOf(23 * 60 + 30, null), 24 * 60, '23:30 起 → 截到 24:00');
+ok(C.endOf(23 * 60 + 50, null) > 23 * 60 + 50, '临近午夜也不会出现 end ≤ start');
+ok(C.endOf(0, null) === 110, '00:00 起 → 01:50');
+
+/* =====================================================================
+ * 3. 接线检查：识别流程必须走这套规则
+ * ===================================================================== */
+describe('接线：ocr.js 用的是同一套时长常量');
+
+const ocr = fs.readFileSync(path.join(ROOT, 'www/js/ocr.js'), 'utf8');
+ok(/const COURSE_MIN = 110/.test(ocr), 'ocr.js 里 COURSE_MIN = 110');
+ok(/const PERIOD_MIN = 50/.test(ocr), 'ocr.js 里一节按 50 分钟');
+ok((ocr.match(/courseEnd\(/g) || []).length >= 4, 'ocr.js 的色块 / 网格 / 手动加行都走 courseEnd()');
+ok(!/s \+ PERIOD_MIN \* span/.test(ocr), '不再用「节数 × 45」估算结束时间');
+ok((ocr.match(/courseEnd\(/g) || []).length >= 1 && /rowIdx \* 60/.test(ocr), '默认节次表按 60 分钟一档递推');
+
+/* ---------------- 输出 ---------------- */
+const total = pass + fails.length;
+if (fails.length) {
+  console.log('');
+  fails.forEach(function (f) {
+    console.log('  ✗ [' + f.group + '] ' + f.label + (f.extra ? '\n      ' + f.extra : ''));
+  });
+  console.log('\n' + (total - fails.length) + ' / ' + total + ' 通过，' + fails.length + ' 项失败\n');
+  process.exit(1);
+}
+console.log('全部 ' + total + ' 项断言通过');

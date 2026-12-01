@@ -20,13 +20,15 @@
   const S = global.Store;
 
   const OCR_DIR = 'vendor/ocr/';
-  const PERIOD_MIN = 45;
+  // 一节 50 分钟、课间 10 分钟；一门课默认连排两节 = 110 分钟（10:10 → 12:00）
+  const PERIOD_MIN = 50;
+  const COURSE_MIN = 110;
   const DEFAULT_PERIODS = [
-    [8 * 60, 8 * 60 + 45], [8 * 60 + 55, 9 * 60 + 40],
-    [10 * 60, 10 * 60 + 45], [10 * 60 + 55, 11 * 60 + 40],
-    [14 * 60, 14 * 60 + 45], [14 * 60 + 55, 15 * 60 + 40],
-    [16 * 60, 16 * 60 + 45], [16 * 60 + 55, 17 * 60 + 40],
-    [19 * 60, 19 * 60 + 45], [19 * 60 + 55, 20 * 60 + 40]
+    [8 * 60, 8 * 60 + 50], [9 * 60, 9 * 60 + 50],
+    [10 * 60 + 10, 11 * 60], [11 * 60 + 10, 12 * 60],
+    [14 * 60, 14 * 60 + 50], [15 * 60, 15 * 60 + 50],
+    [16 * 60 + 10, 17 * 60], [17 * 60 + 10, 18 * 60],
+    [19 * 60, 19 * 60 + 50], [20 * 60, 20 * 60 + 50]
   ];
   const DAY_CHAR = { 一: 0, 二: 1, 三: 2, 四: 3, 五: 4, 六: 5, 日: 6, 天: 6 };
 
@@ -542,6 +544,22 @@
     return r;
   }
 
+  /**
+   * 结束时间：单节课一律按 110 分钟算（10:10 → 12:00、08:00 → 09:50、14:00 → 15:50）。
+   * 只有在节次读数显示这门课多占了一节时，才按最后一节的下课时间顺延；
+   * 节次读数离谱（间隔超过两个节次）时不信它，仍用 110 分钟。
+   */
+  function courseEnd(start, lastPeriodStart) {
+    const C = global.Course;
+    if (C && C.endOf) return C.endOf(start, lastPeriodStart);
+    let e = start + COURSE_MIN;
+    if (lastPeriodStart != null && lastPeriodStart - start > 0 && lastPeriodStart - start <= 130) {
+      const atLeast = lastPeriodStart + PERIOD_MIN;
+      if (atLeast > e + 10) e = atLeast;
+    }
+    return U.clamp(e, start + 20, 24 * 60);
+  }
+
   async function analyzeBlocks(canvas, blobs, onProgress) {
     const H = canvas.height;
     const col = fitColumns(blobs);
@@ -637,18 +655,18 @@
       if (!title || title.length < 2) continue;   // 空白块 / 认不出，宁可不导
 
       const ts = (gTimes[groupOf(b)] || []).filter(function (v) { return v != null; });
-      let s, e;
+      let s, last = null, extra = 0;
       if (ts.length) {
         s = ts[0];
-        e = (ts.length > 1 ? ts[ts.length - 1] : s) + PERIOD_MIN;
+        last = ts.length > 1 ? ts[ts.length - 1] : null;
       } else {
         const rowIdx = Math.max(0, Math.round((b.y0 - minY0) / rowPitchEst));
-        s = DEFAULT_PERIODS[rowIdx] ? DEFAULT_PERIODS[rowIdx][0] : 8 * 60 + rowIdx * 45;
+        s = DEFAULT_PERIODS[rowIdx] ? DEFAULT_PERIODS[rowIdx][0] : 8 * 60 + rowIdx * 60;
+        // 没有节次读数：用色块高度估「占了几节」，仍以 110 分钟为基准，超过两节才往上加
         const span = Math.max(1, Math.round((bh + rowPitchEst * 0.04) / rowPitchEst));
-        e = s + PERIOD_MIN * span;
+        extra = Math.max(0, span - 2) * 60;
       }
-      if (e <= s) e = s + PERIOD_MIN;
-      if (e - s > 300) e = s + PERIOD_MIN;        // 防串行
+      const e = Math.min(1440, courseEnd(s, last) + extra);
 
       const day = U.clamp(dayOfCol[b.col] != null ? dayOfCol[b.col] : b.col + dayBase, 0, 6);
       rows.push(makeRow({
@@ -893,14 +911,9 @@
     const rows = merged.map(function (m) {
       const s = times[m.rowFrom] != null ? times[m.rowFrom]
         : (DEFAULT_PERIODS[m.rowFrom] ? DEFAULT_PERIODS[m.rowFrom][0] : 8 * 60 + m.rowFrom * 60);
-      let e = s + PERIOD_MIN;
-      if (m.rowTo > m.rowFrom) {
-        if (times[m.rowTo + 1] != null) e = times[m.rowTo + 1];
-        else if (DEFAULT_PERIODS[m.rowTo]) e = DEFAULT_PERIODS[m.rowTo][1];
-        else e = s + PERIOD_MIN * (m.rowTo - m.rowFrom + 1);
-      }
-      if (e <= s) e = s + PERIOD_MIN;
-      if (e - s > 240) e = s + PERIOD_MIN;
+      // 与色块模式一致：单节课 110 分钟；确实占了三节以上才顺延
+      const extra = Math.max(0, (m.rowTo - m.rowFrom + 1) - 2) * 60;
+      const e = Math.min(1440, courseEnd(s, m.rowTo > m.rowFrom ? times[m.rowTo] : null) + extra);
       return makeRow({
         day: U.clamp((m.col + dayOffset) % 7, 0, 6),
         start: s,
@@ -1116,7 +1129,7 @@
       }
     } catch (err) {
       console.error('[ocr]', err);
-      rows = [{ day: 0, start: 8 * 60, end: 8 * 60 + 45, title: '', place: '', q: 2 }];
+      rows = [{ day: 0, start: 8 * 60, end: courseEnd(8 * 60, null), title: '', place: '', q: 2 }];
       renderRows();
       setStep('result');
       U.toast('自动识别没跑起来，可以先手动填一节课');
@@ -1299,9 +1312,20 @@
       const i = parseInt(row.dataset.row, 10);
       const f = e.target.dataset.f;
       if (!rows[i] || !f) return;
-      if (f === 'start' || f === 'end') {
+      if (f === 'start') {
         const v = U.parseClock(e.target.value);
-        if (v != null) rows[i][f] = v;
+        if (v == null) return;
+        // 结束时间还是「开始 + 110」的自动值时，跟着开始时间一起走
+        const auto = rows[i].end - rows[i].start === COURSE_MIN;
+        rows[i].start = v;
+        if (auto) {
+          rows[i].end = courseEnd(v, null);
+          const endInput = U.$('input[data-f="end"]', row);
+          if (endInput) endInput.value = U.fmtHM(rows[i].end);
+        }
+      } else if (f === 'end') {
+        const v = U.parseClock(e.target.value);
+        if (v != null) rows[i].end = v;
       } else if (f === 'day') {
         rows[i].day = parseInt(e.target.value, 10);
       } else {
@@ -1410,10 +1434,11 @@
 
     $('#scanAddRow').addEventListener('click', function () {
       const last = rows[rows.length - 1];
+      const start = last ? Math.min(21 * 60, last.end + 30) : 8 * 60;
       rows.push({
         day: last ? last.day : 0,
-        start: last ? Math.min(21 * 60, last.end + 30) : 8 * 60,
-        end: last ? Math.min(22 * 60, last.end + 75) : 9 * 60,
+        start: start,
+        end: courseEnd(start, null),
         title: '', place: '', q: last ? last.q : 2
       });
       renderRows();

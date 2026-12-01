@@ -132,44 +132,71 @@
     return i;
   }
 
+  /* ---------------- 作息常量 ---------------- */
+
+  // 这所学校的节次是 50 分钟一节、课间 10 分钟：
+  //   第 1 节 08:00–08:50、第 2 节 09:00–09:50、第 3 节 10:10–11:00、第 4 节 11:10–12:00 …
+  // 一门课默认连排两节，所以默认时长 = 50 × 2 + 10 = 110 分钟（10:10 → 12:00）。
+  const PERIOD_MIN = 50;
+  const COURSE_MIN = 110;
+
+  /**
+   * 由开始时间推算结束时间。
+   *   - 默认 start + 110：10:10 → 12:00、08:00 → 09:50、14:00 → 15:50
+   *   - 若识别到的节次显示这门课多占了一节（三节连排），按最后一节的下课时间顺延
+   *   - 节次读数明显离谱（偏离两个节次以上）时不信它，仍按 110 分钟
+   */
+  function endOf(start, lastStart) {
+    const s = Math.max(0, Math.round(start || 0));
+    let e = s + COURSE_MIN;
+    const gap = lastStart != null ? lastStart - s : -1;
+    if (gap > 0 && gap <= 130) {
+      const atLeast = lastStart + PERIOD_MIN;
+      if (atLeast > e + 10) e = atLeast;
+    }
+    if (e > 24 * 60) e = 24 * 60;
+    if (e <= s) e = s + COURSE_MIN;
+    if (e > 24 * 60) e = 24 * 60;
+    if (e <= s) e = Math.min(24 * 60, s + 20);
+    return e;
+  }
+
   /* ---------------- 1. 规则纠错 ---------------- */
 
-  // 数字串里的字母 → 数字（只在「有足够多位数字」时才敢换，避免把 5G 改成 56）
-  const DIGIT_MAP = {
+  // 容易与数字混淆的字母 —— 只在这些字母「被数字夹在中间」时才敢换
+  const CONFUSE = {
     O: '0', o: '0', D: '0', Q: '0', U: '0',
     I: '1', l: '1', '|': '1', i: '1',
     Z: '2', z: '2', S: '5', s: '5', B: '8', G: '6', b: '6', g: '9', q: '9', T: '7'
   };
 
+  /**
+   * 教室 / 房号纠错。原则是「宁可不改，也不能改坏」：
+   *
+   *   1) 开头的 1~2 个字母是楼栋 / 园区代号（S502、L501、A101…），原样保留，
+   *      大小写也不动 —— 不会被当成 5 而变成 5502；
+   *   2) 只有「数字 + 单个字母 + 数字」这种形态（110O7、L5O2）才认为那个字母是误读，
+   *      映射成数字后保留原来的位数；
+   *   3) 映射结果与左右邻居重复（L5O01 里那个 O）、说明这个字符本来就不该有，删掉即可。
+   *      只删「多认的字」，绝不凭空插入数字。
+   */
+  function fixCodeRun(tok, fixes) {
+    const head = (/^[A-Za-z]{1,2}/.exec(tok) || [''])[0];
+    const body = tok.slice(head.length);
+    const m = /^(\d+)([A-Za-z|])(\d+)$/.exec(body);
+    if (!m) return tok;                       // 不是「数字夹一个字母」的形态，一律不动
+    const d = CONFUSE[m[2]];
+    if (d == null) return tok;
+    if (m[1].slice(-1) === d || m[3].charAt(0) === d) {
+      fixes.push('去多字');                    // O→0 紧挨着 0，说明是同一个字被读了两遍
+      return head + m[1] + m[3];
+    }
+    fixes.push('数字纠字');
+    return head + m[1] + d + m[3];
+  }
+
   function fixDigitRun(t, fixes) {
-    return t.replace(/[0-9OoDQUIl|iZzSsBGbgqT]{3,}/g, function (run) {
-      const digits = (run.match(/[0-9]/g) || []).length;
-      if (digits < 2) return run;                       // 字母为主，不动
-      if (!/[OoDQUIl|iZzSsBGbgqT]/.test(run)) return run;
-
-      const chars = run.split('').map(function (c) {
-        return /[0-9]/.test(c) ? { d: c, m: false } : { d: DIGIT_MAP[c], m: true };
-      });
-      let mapped = false;
-      chars.forEach(function (c) { if (c.m) mapped = true; });
-
-      // 多字：字母映射完和左邻同数字，且整串超过 4 位（110O7 → 11007 → 1107）
-      let dropped = false;
-      while (chars.length > 4) {
-        let idx = -1;
-        for (let i = 1; i < chars.length; i++) {
-          if (chars[i].m && chars[i].d === chars[i - 1].d) { idx = i; break; }
-        }
-        if (idx < 0) break;
-        chars.splice(idx, 1);
-        dropped = true;
-      }
-      const out = chars.map(function (c) { return c.d; }).join('');
-
-      if (dropped) fixes.push('去多字');
-      else if (mapped && out !== run) fixes.push('数字纠字');
-      return out;
-    });
+    return t.replace(/[0-9A-Za-z|]{3,}/g, function (tok) { return fixCodeRun(tok, fixes); });
   }
 
   /** 通用纠错：返回 { text, fixes } */
@@ -259,6 +286,10 @@
     t = t.replace(/[[【]\s*([0-9A-Za-z\-]{2,8})\s*[\]】]/g, function (m, code) {
       return ' ' + fixDigitRun(code, fixes);
     });
+
+    // 「S 502」这种被 OCR 拆开的楼栋号合回去（只认「单个字母 + 3~4 位数字」）
+    const joined = t.replace(/(^|[\s·])([A-Za-z])[ ]+(\d{3,4})(?![\dA-Za-z])/g, '$1$2$3');
+    if (joined !== t) { t = joined; fixes.push('合并编号'); }
     t = t.replace(/\s{2,}/g, ' ').trim();
 
     // 房号怀疑值：数字里夹了单个字母（110O7 那种没纠干净的情况）
@@ -393,6 +424,10 @@
   global.Course = {
     DICT: COURSE_DICT,
     ALIAS: ALIAS,
+    COURSE_MIN: COURSE_MIN,
+    PERIOD_MIN: PERIOD_MIN,
+    endOf: endOf,
+    fixCode: fixCodeRun,
     tidy: tidy,
     tidyPlace: tidyPlace,
     suggest: suggest,
