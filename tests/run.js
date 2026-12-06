@@ -325,6 +325,44 @@ ok(appSrc.includes('U.lockTextSelection()'), 'app.js 启动时装配全局选中
 ok(appSrc.indexOf('U.lockTextSelection()') < appSrc.indexOf('S.init()'),
   '选中锁在数据初始化之前装配（先于任何渲染）');
 
+/* ---------------- 日程时间：滚轮选择替代原生转盘 ---------------- */
+describe('时间滚轮：结构（原生 time 输入已移除）');
+ok(!/id="evStart"\s+type="time"/.test(htmlSrc), '开始时间不再是原生 time 输入');
+ok(!/id="evEnd"\s+type="time"/.test(htmlSrc), '结束时间不再是原生 time 输入');
+ok(htmlSrc.includes('id="evStartBtn"'), '开始时间改为可点击胶囊');
+ok(htmlSrc.includes('id="evEndBtn"'), '结束时间改为可点击胶囊');
+ok(htmlSrc.includes('id="evDur"'), '时间行展示时长');
+ok(htmlSrc.includes('id="timePick"'), '滚轮容器存在');
+ok(htmlSrc.includes('id="tpHour"') && htmlSrc.includes('id="tpMin"'), '时 / 分两列滚轮');
+ok(htmlSrc.includes('id="tpOk"') && htmlSrc.includes('id="tpCancel"'), '滚轮有确定 / 取消');
+ok(htmlSrc.includes('type="hidden" id="evStart"'), '开始时间保留隐藏域');
+ok(htmlSrc.includes('type="hidden" id="evEnd"'), '结束时间保留隐藏域');
+ok(htmlSrc.indexOf('id="timePick"') > htmlSrc.indexOf('id="eventSheet"'), '滚轮位于日程面板之后（可覆盖其上）');
+
+describe('时间滚轮：逻辑');
+ok(schedSrc.includes('const TP_ROW = 44'), '行高常量集中定义');
+ok(/const TP_MIN_STEP = 5/.test(schedSrc), '分钟步长 5 分钟（沿用 step=300 语义）');
+ok(schedSrc.includes('function fillCol') && schedSrc.includes('function bindCol'), '两列滚轮可复填 / 已绑定');
+ok(schedSrc.includes('function minuteList'), '分钟候选由 minuteList 生成');
+ok(schedSrc.includes('out.indexOf(cur) < 0'), '非 5 倍数的历史分钟会被补进候选，原值不丢');
+ok(schedSrc.includes('function setTimes'), '时间写入统一走 setTimes');
+ok(schedSrc.includes('function syncTimeChips'), '胶囊文案与时长同步');
+ok(schedSrc.includes('function paintTpHint'), '滑动过程实时刷新区间预览');
+ok(/if \(end <= v\) \{ end = defaultEndMin\(v\);/.test(schedSrc), '开始时间压过结束时自动顺延 2 小时');
+ok(schedSrc.includes("U.toast('结束时间要晚于开始时间')"), '结束早于开始时拦截，不写脏数据');
+ok(schedSrc.includes('function closeClock'), '取消 / 遮罩关闭滚轮');
+ok(schedSrc.includes('timePickOpen'), '对外暴露滚轮开关状态');
+ok(schedSrc.includes('// 防御：上一轮若停在滚轮上'), '打开面板前先收掉残留滚轮');
+
+describe('时间滚轮：样式与返回键');
+ok(/\.tpick__col\s*\{[\s\S]*?scroll-snap-type:\s*y mandatory/.test(cssSrc), '滚轮用 scroll-snap 吸附');
+ok(cssSrc.includes('.tpick__item.is-on'), '选中行有独立样式');
+ok(cssSrc.includes('.tpick__band'), '中间选中带（边框 / 圆角）');
+ok(!cssSrc.includes('.field--time'), '旧的 .field--time 样式已移除');
+ok(cssSrc.includes('.time-chip'), '时间胶囊样式');
+ok(appSrc.includes('Schedule.timePickOpen'), '原生返回键优先关闭滚轮');
+ok(appSrc.includes('Schedule.closeTimePick()'), '返回键关闭滚轮后不误关面板');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

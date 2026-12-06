@@ -333,16 +333,216 @@
     U.toast('把任务拖到时间块上，或点「自动排」');
   }
 
+  /* ========================= 时间滚轮 ========================= */
+  /* 替代原生 input[type=time] 的「圆圈转盘」：两列滚轮（时 / 分），上下滑动 + 松手吸附。
+     滑动过程实时刷新标题下的区间与时长预览；点「确定」写回表单，点「取消」丢弃。 */
+  const TP_ROW = 44;        // 行高，必须与 CSS .tpick__item / .tpick__band 一致
+  const TP_MIN_STEP = 5;    // 分钟步长（与旧的 step="300" 对齐）
+
+  let tpState = null;       // 打开时的上下文 { target, start, end, onOk }
+  let tpMins = [];          // 分钟列的值（步长 5，必要时补入当前分钟）
+
+  function tpHourEl() { return U.$('#tpHour'); }
+  function tpMinEl() { return U.$('#tpMin'); }
+
+  /** 分钟候选 0,5,…,55；当前值若不是 5 的倍数（历史数据 / 识别结果），插进去保留原值 */
+  function minuteList(cur) {
+    const out = [];
+    for (let m = 0; m < 60; m += TP_MIN_STEP) out.push(m);
+    if (out.indexOf(cur) < 0) { out.push(cur); out.sort(function (a, b) { return a - b; }); }
+    return out;
+  }
+
+  function markCol(el, idx) {
+    el._idx = idx;
+    U.$$('.tpick__item', el).forEach(function (it) {
+      const on = parseInt(it.dataset.i, 10) === idx;
+      it.classList.toggle('is-on', on);
+      it.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  function fillCol(el, values, curIdx) {
+    el.innerHTML = '<div class="tpick__pad"></div>' +
+      values.map(function (v, i) {
+        return '<div class="tpick__item" role="option" data-i="' + i + '" aria-selected="false">' + U.pad2(v) + '</div>';
+      }).join('') +
+      '<div class="tpick__pad"></div>';
+    el._vals = values;
+    el.scrollTop = curIdx * TP_ROW;   // 上下留白 = (容器高 - 行高) / 2，故停在第 i 项即 i * 行高
+    markCol(el, curIdx);
+  }
+
+  function colIdx(el) {
+    const n = el && el._vals ? el._vals.length : 1;
+    return U.clamp(Math.round((el ? el.scrollTop : 0) / TP_ROW), 0, Math.max(0, n - 1));
+  }
+
+  function pickerMinute() {
+    const h = tpHourEl(), m = tpMinEl();
+    if (!h || !m || !m._vals) return 0;
+    return colIdx(h) * 60 + m._vals[colIdx(m)];
+  }
+
+  function bindCol(el) {
+    if (!el || el._bound) return;
+    el._bound = true;
+
+    let raf = 0;
+    el.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        const idx = colIdx(el);
+        if (idx === el._idx) return;
+        markCol(el, idx);
+        U.haptic('light');          // 每跨一行给一点点反馈，像拨动实体转盘
+        paintTpHint();
+      });
+    }, { passive: true });
+
+    // 点某一项：平滑滚到中间（桌面鼠标、无障碍也能用）
+    el.addEventListener('click', function (e) {
+      const it = e.target.closest('.tpick__item');
+      if (!it) return;
+      el.scrollTo({ top: parseInt(it.dataset.i, 10) * TP_ROW, behavior: 'smooth' });
+    });
+
+    // 键盘 ↑↓ 微调
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const max = (el._vals ? el._vals.length : 1) - 1;
+      const next = U.clamp(colIdx(el) + (e.key === 'ArrowDown' ? 1 : -1), 0, Math.max(0, max));
+      el.scrollTo({ top: next * TP_ROW, behavior: 'smooth' });
+    });
+  }
+
+  function paintTpHint() {
+    if (!tpState) return;
+    const box = U.$('#tpHint');
+    if (!box) return;
+    const v = pickerMinute();
+    const s = tpState.target === 'start' ? v : tpState.start;
+    const e = tpState.target === 'start' ? tpState.end : v;
+    if (e > s) {
+      box.classList.remove('is-bad');
+      box.textContent = U.fmtHM(s) + ' – ' + U.fmtHM(e) + ' · 共 ' + U.fmtMinutes(e - s);
+    } else {
+      box.classList.add('is-bad');
+      box.textContent = tpState.target === 'start'
+        ? U.fmtHM(s) + ' 起 · 结束时间将自动顺延'
+        : U.fmtHM(v) + ' 早于开始 ' + U.fmtHM(s);
+    }
+  }
+
+  /** opts: { target:'start'|'end', title, min, start, end, onOk(start, end, adjusted) } */
+  function openClock(opts) {
+    const st = {
+      target: opts.target === 'end' ? 'end' : 'start',
+      start: opts.start,
+      end: opts.end,
+      onOk: opts.onOk || function () {}
+    };
+    tpState = st;
+
+    const cur = U.clamp(opts.min == null ? st.start : opts.min, 0, 23 * 60 + 59);
+    const h = Math.floor(cur / 60), m = cur % 60;
+    tpMins = minuteList(m);
+
+    const hours = [];
+    for (let i = 0; i < 24; i++) hours.push(i);
+
+    U.$('#tpTitle').textContent = opts.title || '选择时间';
+    fillCol(tpHourEl(), hours, h);
+    fillCol(tpMinEl(), tpMins, tpMins.indexOf(m));
+    paintTpHint();
+
+    // 收起软键盘，避免遮住滚轮
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+
+    const el = U.$('#timePick');
+    el.classList.add('is-open');
+    el.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeClock() {
+    const el = U.$('#timePick');
+    if (!el) return;
+    el.classList.remove('is-open');
+    el.setAttribute('aria-hidden', 'true');
+    tpState = null;
+  }
+
+  function confirmClock() {
+    const st = tpState;
+    if (!st) return;
+    const v = pickerMinute();
+    if (st.target === 'start') {
+      let end = st.end, adjusted = false;
+      if (end <= v) { end = defaultEndMin(v); adjusted = true; }
+      st.onOk(v, end, adjusted);
+    } else {
+      if (v <= st.start) {              // 结束不能早于/等于开始：留在滚轮上改，不写脏数据
+        U.toast('结束时间要晚于开始时间');
+        U.haptic('warn');
+        return;
+      }
+      st.onOk(st.start, v, false);
+    }
+    closeClock();
+    U.haptic('light');
+  }
+
+  /** 表单时间：隐藏域为准（saveEvent 仍按原方式读），胶囊文案与时长跟着同步 */
+  function setTimes(start, end) {
+    U.$('#evStart').value = U.fmtHM(start);
+    U.$('#evEnd').value = U.fmtHM(end);
+    syncTimeChips();
+  }
+
+  function syncTimeChips() {
+    const s = U.parseClock(U.$('#evStart').value);
+    const e = U.parseClock(U.$('#evEnd').value);
+    const sv = U.$('#evStartBtn .time-chip__val');
+    const ev = U.$('#evEndBtn .time-chip__val');
+    if (sv) sv.textContent = U.fmtHM(s == null ? 0 : s);
+    if (ev) ev.textContent = U.fmtHM(e == null ? 0 : e);
+    const dur = U.$('#evDur');
+    if (!dur) return;
+    const bad = s == null || e == null || e <= s;
+    dur.classList.toggle('is-bad', bad);
+    dur.textContent = bad ? '时间未定' : U.fmtMinutes(e - s);
+  }
+
+  /** 打开「开始 / 结束」滚轮 */
+  function openEvClock(which) {
+    const s0 = U.parseClock(U.$('#evStart').value);
+    const e0 = U.parseClock(U.$('#evEnd').value);
+    const s = s0 == null ? 9 * 60 : s0;
+    const e = e0 == null ? defaultEndMin(s) : e0;
+    openClock({
+      target: which,
+      title: which === 'start' ? '开始时间' : '结束时间',
+      min: which === 'start' ? s : e,
+      start: s, end: e,
+      onOk: function (ns, ne, adjusted) {
+        setTimes(ns, ne);
+        if (adjusted) U.toast('结束时间顺延到 ' + U.fmtHM(ne), 2600);
+      }
+    });
+  }
+
   /* ========================= 事件面板 ========================= */
   function openEvent(id, key, silent) {
+    closeClock();                       // 防御：上一轮若停在滚轮上，先收掉
     const ev = id ? S.events.find(function (x) { return x.id === id; }) : null;
     editingId = ev ? ev.id : null;
     U.$('#evSheetTitle').textContent = ev ? '编辑日程' : '新建日程';
     U.$('#evDelete').style.display = ev ? '' : 'none';
     U.$('#evTitle').value = ev ? ev.title : '';
     U.$('#evDate').value = ev ? ev.date : (key || anchor);
-    U.$('#evStart').value = U.fmtHM(ev ? ev.start : 9 * 60);
-    U.$('#evEnd').value = U.fmtHM(ev ? ev.end : defaultEndMin(9 * 60));
+    setTimes(ev ? ev.start : 9 * 60, ev ? ev.end : defaultEndMin(9 * 60));
     U.$('#evPlace').value = ev ? ev.place : '';
     U.$('#evNote').value = ev ? ev.note : '';
     U.$('#evRepeat').checked = ev ? ev.repeat === 'weekly' : false;
@@ -788,14 +988,26 @@
     if (col) {
       const start = pointerMinute(col, e.clientY);
       openEvent(null, col.dataset.key, true);
-      U.$('#evStart').value = U.fmtHM(start);
-      U.$('#evEnd').value = U.fmtHM(defaultEndMin(start));
+      setTimes(start, defaultEndMin(start));
       return;
     }
   }
 
   /* ========================= 绑定 ========================= */
   function bind() {
+    // 时间胶囊 → 滚轮选择
+    const startBtn = U.$('#evStartBtn'), endBtn = U.$('#evEndBtn');
+    if (startBtn) startBtn.addEventListener('click', function () { openEvClock('start'); });
+    if (endBtn) endBtn.addEventListener('click', function () { openEvClock('end'); });
+    bindCol(tpHourEl());
+    bindCol(tpMinEl());
+    const okBtn = U.$('#tpOk'), cancelBtn = U.$('#tpCancel');
+    if (okBtn) okBtn.addEventListener('click', confirmClock);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeClock);
+    U.$$('#timePick [data-tp="cancel"]').forEach(function (n) {
+      n.addEventListener('click', closeClock);
+    });
+
     const seg = U.$('#schedSeg');
     if (seg) {
       seg.addEventListener('click', function (e) {
@@ -952,6 +1164,12 @@
     get anchor() { return anchor; },
     termEndKey: termEndKey,
     termWeekNo: termWeekNo,
-    refreshOcr: function () { render(); }
+    refreshOcr: function () { render(); },
+    /* 时间滚轮：给原生返回键 / Esc 用，先收滚轮再收面板 */
+    timePickOpen: function () {
+      const el = U.$('#timePick');
+      return !!(el && el.classList.contains('is-open'));
+    },
+    closeTimePick: closeClock
   };
 })(window);

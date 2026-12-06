@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.2.6.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.6.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.6/Focus-1.2.6.apk)
+安装包：**`dist/Focus-1.2.7.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.7.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.7/Focus-1.2.7.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.6.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.7.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.2.6.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.7.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.2.6.apk
+# 产物：dist/Focus-1.2.7.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,21 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.2.6（当前）—— 「只看未完成」开关记忆上次选择
+### v1.2.7（当前）—— 时间改为上下滑动滚轮
+
+- **不再弹系统转盘**：日程编辑里的「开始 / 结束」不再是原生 `input[type=time]`，
+  点开是时 / 分两列滚轮，上下滑动选时间，松手自动吸附到整行，跨行有轻微震动反馈。
+- **保留原有范围与结果**：小时 00–23、分钟以 5 分钟为一档（沿用原来的 `step=300`），
+  历史数据里不是 5 倍数的分钟（识别结果、老记录）会保留在候选里，不会被动改成整数。
+- **实时预览 + 确认**：滑动过程中标题下实时显示「09:00 – 11:00 · 共 2 小时」；
+  点「确定」才写回表单，点「取消」/ 点遮罩丢弃，与原系统对话框的确认语义一致。
+- **非法区间有兜底**：把开始时间拖到结束之后，确定时自动顺延 2 小时并提示；
+  把结束时间拖到开始之前，会拦下来提示，不会写出 `end <= start` 的脏数据。
+- **样式与 Focus 一致**：胶囊入口沿用 `--surface-2` / `--line` / 12px 圆角，
+  滚轮卡片 20px 圆角 + 选中行高亮带，深浅色都跟主题走；返回键 / Esc 先收滚轮再收面板。
+- versionCode 25 / versionName 1.2.7 / sw v20；回归 215 项断言全通过。
+
+### v1.2.6 —— 「只看未完成」开关记忆上次选择
 
 - **切换即保存**：任务页与待办页的「只看未完成」在切换瞬间写入本地设置（只写 meta 分区，
   不触发任务数据的重写），杀掉后台、重启应用后仍是上次的状态。

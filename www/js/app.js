@@ -154,6 +154,9 @@
   /* ========================= 原生返回键 ========================= */
   function handleBack() {
     if (global.Focus.isDeep()) { global.Focus.exitDeep(false); return true; }
+    if (global.Schedule && global.Schedule.timePickOpen && global.Schedule.timePickOpen()) {
+      global.Schedule.closeTimePick(); return true;
+    }
     if (U.$('.sheet.is-open')) { global.Sheet.closeAll(); return true; }
     if (currentPage !== 'tasks') { go('tasks'); return true; }
     return false; // 交回原生：退出 App
@@ -201,6 +204,9 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (global.Focus.isDeep()) { global.Focus.exitDeep(false); return; }
+        if (global.Schedule && global.Schedule.timePickOpen && global.Schedule.timePickOpen()) {
+          global.Schedule.closeTimePick(); return;
+        }
         if (U.$('.sheet.is-open')) global.Sheet.closeAll();
       }
     });

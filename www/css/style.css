@@ -1974,9 +1974,136 @@ body.is-dragging .task { cursor: grabbing; }
 }
 
 /* ---------- 日程编辑面板 ---------- */
-.field--time { width: 96px; text-align: center; font-variant-numeric: tabular-nums; }
-.time-range { display: flex; align-items: center; gap: 6px; }
+/* 时间入口：两颗「时间胶囊」，点开滚轮选择（替代原生 time 输入的转盘） */
+.time-range { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .time-range__dash { color: var(--ink-3); font-size: 12px; }
+.time-range__dur {
+  margin-left: auto;
+  font-size: 11px; color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.time-range__dur.is-bad { color: var(--danger); }
+.time-chip {
+  height: 42px; min-width: 78px; padding: 0 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 14.5px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background .16s, border-color .16s, transform .12s var(--ease);
+}
+.time-chip:active { background: var(--surface-3); transform: scale(.97); }
+.time-chip__caret { color: var(--ink-3); flex: 0 0 auto; }
+
+/* ---------- 时间滚轮（上下滑动选时间） ---------- */
+.tpick {
+  position: fixed; inset: 0;
+  z-index: 320;                       /* 高于面板 .sheet(200)，用于覆盖日程编辑 */
+  display: flex; align-items: flex-end; justify-content: center;
+  visibility: hidden; pointer-events: none;
+}
+.tpick.is-open { visibility: visible; pointer-events: auto; }
+.tpick__mask {
+  position: absolute; inset: 0;
+  background: rgba(10, 14, 12, .38);
+  opacity: 0;
+  transition: opacity .22s var(--ease);
+  backdrop-filter: blur(2px);
+}
+.tpick.is-open .tpick__mask { opacity: 1; }
+.tpick__panel {
+  position: relative;
+  width: 100%; max-width: 420px;
+  margin: 0 12px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 8px 10px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--line);
+  opacity: 0;
+  transform: translateY(16px) scale(.985);
+  transition: transform .24s var(--ease), opacity .2s var(--ease);
+}
+.tpick.is-open .tpick__panel { opacity: 1; transform: none; }
+.tpick__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 2px 0;
+}
+.tpick__title { font-size: 15px; font-weight: 650; }
+.tpick__act {
+  font-size: 13px; color: var(--ink-2);
+  padding: 7px 11px; border-radius: 10px;
+  transition: background .15s, color .15s;
+}
+.tpick__act:active { background: var(--surface-2); }
+.tpick__act--ok { color: var(--accent); font-weight: 650; }
+.tpick__hint {
+  text-align: center;
+  font-size: 11.5px; color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px 9px;
+}
+.tpick__hint.is-bad { color: var(--danger); }
+.tpick__stage {
+  position: relative;
+  height: 176px;
+  display: flex; align-items: center; justify-content: center;
+  gap: 2px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+/* 中间选中行：像一格输入框，四周留白，滚动时只做背景 */
+.tpick__band {
+  position: absolute; left: 10px; right: 10px;
+  top: 50%; height: 44px;
+  transform: translateY(-50%);
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+[data-theme="dark"] .tpick__band { border-color: var(--line-strong); background: var(--surface-3); }
+.tpick__col {
+  position: relative;
+  height: 100%; width: 78px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  outline: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24%, #000 76%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24%, #000 76%, transparent 100%);
+}
+.tpick__col::-webkit-scrollbar { width: 0; height: 0; }
+.tpick__col:focus-visible .tpick__item.is-on { color: var(--accent); }
+.tpick__pad { height: 66px; }        /* (176 - 44) / 2：首尾项也能停在正中 */
+.tpick__item {
+  height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  scroll-snap-align: center;
+  font-size: 20px; font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  transition: color .16s var(--ease), transform .16s var(--ease);
+}
+.tpick__item.is-on { color: var(--ink); transform: scale(1.08); }
+.tpick__colon {
+  font-size: 20px; font-weight: 600;
+  color: var(--ink-3);
+  transform: translateY(-1px);
+}
+.tpick__tip {
+  text-align: center;
+  font-size: 10.5px; color: var(--ink-3);
+  padding: 9px 8px 0;
+  letter-spacing: .2px;
+}
 
 /* ---------- 从矩阵导入：多选 ---------- */
 .imp__empty {

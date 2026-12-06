@@ -464,10 +464,19 @@
       <div class="field-row field-row--time">
         <span class="field-label">时间</span>
         <div class="time-range">
-          <input class="field field--time" id="evStart" type="time" step="300">
+          <button class="time-chip" id="evStartBtn" type="button" data-pick="start" aria-label="选择开始时间">
+            <span class="time-chip__val">09:00</span>
+            <svg class="time-chip__caret" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
           <span class="time-range__dash">–</span>
-          <input class="field field--time" id="evEnd" type="time" step="300">
+          <button class="time-chip" id="evEndBtn" type="button" data-pick="end" aria-label="选择结束时间">
+            <span class="time-chip__val">11:00</span>
+            <svg class="time-chip__caret" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <input type="hidden" id="evStart" value="09:00">
+          <input type="hidden" id="evEnd" value="11:00">
         </div>
+        <span class="time-range__dur" id="evDur">2 小时</span>
       </div>
       <input class="field" id="evPlace" type="text" placeholder="地点 / 教室（可选）" maxlength="30" autocomplete="off">
       <textarea class="field field--area" id="evNote" placeholder="备注（可选）" maxlength="300"></textarea>
@@ -486,6 +495,26 @@
       <button class="btn btn--ghost btn--danger" id="evDelete" type="button">删除</button>
       <button class="btn btn--primary btn--grow" id="evSave" type="button">保存</button>
     </div>
+  </div>
+</div>
+
+<!-- ============ 时间滚轮（上下滑动选时间） ============ -->
+<div class="tpick" id="timePick" aria-hidden="true">
+  <div class="tpick__mask" data-tp="cancel"></div>
+  <div class="tpick__panel" role="dialog" aria-modal="true" aria-labelledby="tpTitle">
+    <div class="tpick__head">
+      <button class="tpick__act" id="tpCancel" type="button">取消</button>
+      <h4 class="tpick__title" id="tpTitle">开始时间</h4>
+      <button class="tpick__act tpick__act--ok" id="tpOk" type="button">确定</button>
+    </div>
+    <p class="tpick__hint" id="tpHint"></p>
+    <div class="tpick__stage">
+      <div class="tpick__band" aria-hidden="true"></div>
+      <div class="tpick__col" id="tpHour" data-col="h" role="listbox" aria-label="小时" tabindex="0"></div>
+      <span class="tpick__colon" aria-hidden="true">:</span>
+      <div class="tpick__col" id="tpMin" data-col="m" role="listbox" aria-label="分钟" tabindex="0"></div>
+    </div>
+    <p class="tpick__tip">上下滑动选择，松手自动对齐</p>
   </div>
 </div>
 
