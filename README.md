@@ -4,8 +4,8 @@
 > **艾森豪威尔四象限任务管理 + 专业番茄专注 + 深度专注 + 学习数据复盘。**
 > 无广告 · 无开屏 · 无推送 · 无社区 · 无社交 · 全本地存储。
 
-安装包：**`dist/Focus-1.2.7.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
-下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.7.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.7/Focus-1.2.7.apk)
+安装包：**`dist/Focus-1.2.8.apk`**（3.3 MB，Android 8.0+，已签名，可直接安装）
+下载页：[Releases](https://github.com/BRD114/focus-study/releases) · 最新版直链 [Focus-1.2.8.apk](https://github.com/BRD114/focus-study/releases/download/v1.2.8/Focus-1.2.8.apk)
 
 <p align="center">
   <img src="docs/screens/01-tasks.png" width="19%" alt="四象限坐标系">
@@ -21,7 +21,7 @@
 
 ### 方式 A：装到安卓手机（推荐）
 
-1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.7.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
+1. 手机浏览器打开 [Releases](https://github.com/BRD114/focus-study/releases) 直接下载最新 APK；也可以把 `dist/Focus-1.2.8.apk` 传到手机（微信文件传输 / 数据线 / 网盘均可）；
 2. 点击安装，如果提示「未知来源」，在弹窗里允许一次即可；
 3. 桌面出现 **Focus 专注**，图标是绿底白色靶心，点开即用。
 
@@ -186,7 +186,7 @@ App **没有申请网络权限**，安装后可以飞行模式使用，永远不
 
 ```
 FocusApp/
-├── dist/Focus-1.2.7.apk         # ✅ 可直接安装的成品
+├── dist/Focus-1.2.8.apk         # ✅ 可直接安装的成品
 ├── www/                          # 全部前端（PWA，可独立运行）
 │   ├── index.html                # 单页骨架：6 个页面 + 面板 + 深度专注层
 │   ├── vendor/ocr/               # 离线识别引擎（Tesseract + 中文模型，约 5.8 MB，随仓库提供）
@@ -231,7 +231,7 @@ bash scripts/fetch_toolchain.sh
 
 # 1) 重新构建 APK（不需要 Android Studio / Gradle）
 bash scripts/build_apk.sh
-# 产物：dist/Focus-1.2.7.apk
+# 产物：dist/Focus-1.2.8.apk
 
 # 注意：构建会自动跑 scripts/repack_assets.py 修正 assets 条目分隔符。
 # Windows 上 aapt2 会把条目名写成 assets/www\js\app.js（反斜杠），
@@ -296,7 +296,18 @@ node scripts/serve.js          # 浏览器打开 http://127.0.0.1:8099
 
 ## 九、更新记录
 
-### v1.2.7（当前）—— 时间改为上下滑动滚轮
+### v1.2.8（当前）—— 识别结果页时间同样改为滚轮
+
+- **一处不落**：「识别课表」结果页每节课的上课 / 下课时间原本还是原生 `input[type=time]`，
+  点开仍是系统圆圈转盘；现在统一复用同一套滚轮，全 App 不再出现那个转盘。
+- **只换交互，不改规则**：单节课默认 110 分钟（08:00 → 09:50）的自动联动照旧 ——
+  改上课时间且结束时间仍是自动值时，下课时间跟着走；手动改过下课时间就不会被覆盖。
+- **外观与行内其它控件一致**：时间格高度、圆角、底色与左侧「周几」下拉完全对齐（22px / 7px / `--surface-2`），
+  按下有轻微缩放反馈；确认后数字立即回到行内，取消则原样不动。
+- 导入时用的就是行内这份数据，改完直接点「导入 N 节」即可，与原来手输的路径完全等价。
+- versionCode 26 / versionName 1.2.8 / sw v21；回归 225 项断言全通过。
+
+### v1.2.7 —— 时间改为上下滑动滚轮
 
 - **不再弹系统转盘**：日程编辑里的「开始 / 结束」不再是原生 `input[type=time]`，
   点开是时 / 分两列滚轮，上下滑动选时间，松手自动吸附到整行，跨行有轻微震动反馈。

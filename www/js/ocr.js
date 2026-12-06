@@ -1204,9 +1204,9 @@
           '<select class="srow__day" data-f="day">' +
             DAYS.map(function (d, j) { return '<option value="' + j + '"' + (j === r.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') +
           '</select>' +
-          '<input class="srow__time" type="time" step="300" data-f="start" value="' + U.fmtHM(r.start) + '">' +
+          '<button class="srow__time srow__time--pick" type="button" data-tf="start" data-i="' + i + '" aria-label="选择上课时间">' + U.fmtHM(r.start) + '</button>' +
           '<span class="srow__dash">–</span>' +
-          '<input class="srow__time" type="time" step="300" data-f="end" value="' + U.fmtHM(r.end) + '">' +
+          '<button class="srow__time srow__time--pick" type="button" data-tf="end" data-i="' + i + '" aria-label="选择下课时间">' + U.fmtHM(r.end) + '</button>' +
           '<button class="srow__del" data-del="' + i + '" type="button" aria-label="删除">' +
             '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>' +
           '</button>' +
@@ -1246,6 +1246,46 @@
       }
     }
     setStep('result');
+  }
+
+  /** 把滚轮结果画回那一行的两个时间按钮上 */
+  function paintRowClock(i) {
+    const row = U.$('.srow[data-row="' + i + '"]');
+    const r = rows[i];
+    if (!row || !r) return;
+    const s = U.$('.srow__time--pick[data-tf="start"]', row);
+    const e = U.$('.srow__time--pick[data-tf="end"]', row);
+    if (s) s.textContent = U.fmtHM(r.start);
+    if (e) e.textContent = U.fmtHM(r.end);
+  }
+
+  /**
+   * 结果页的上课 / 下课时间：复用日程的滚轮（Schedule.openClock）。
+   * 与原来手输的规则保持一致 —— 结束时间还是「开始 + 110」的自动值时，跟着开始一起走。
+   */
+  function openRowClock(i, which) {
+    const r = rows[i];
+    const api = global.Schedule;
+    if (!r || !api || !api.openClock) return;
+    api.openClock({
+      target: which,
+      title: which === 'start' ? '上课时间' : '下课时间',
+      min: which === 'start' ? r.start : r.end,
+      start: r.start,
+      end: r.end,
+      onOk: function (ns, ne) {
+        const auto = r.end - r.start === COURSE_MIN;
+        if (which === 'start') {
+          r.start = ns;
+          r.end = (auto || ne <= ns) ? courseEnd(ns, null) : ne;
+        } else {
+          r.end = ne;
+        }
+        paintRowClock(i);
+        renderConflict();
+        U.haptic('light');
+      }
+    });
   }
 
   function bind() {
@@ -1322,21 +1362,7 @@
       const i = parseInt(row.dataset.row, 10);
       const f = e.target.dataset.f;
       if (!rows[i] || !f) return;
-      if (f === 'start') {
-        const v = U.parseClock(e.target.value);
-        if (v == null) return;
-        // 结束时间还是「开始 + 110」的自动值时，跟着开始时间一起走
-        const auto = rows[i].end - rows[i].start === COURSE_MIN;
-        rows[i].start = v;
-        if (auto) {
-          rows[i].end = courseEnd(v, null);
-          const endInput = U.$('input[data-f="end"]', row);
-          if (endInput) endInput.value = U.fmtHM(rows[i].end);
-        }
-      } else if (f === 'end') {
-        const v = U.parseClock(e.target.value);
-        if (v != null) rows[i].end = v;
-      } else if (f === 'day') {
+      if (f === 'day') {
         rows[i].day = parseInt(e.target.value, 10);
       } else {
         rows[i][f] = e.target.value;
@@ -1344,6 +1370,10 @@
     });
 
     $('#scanRows').addEventListener('click', function (e) {
+      // 上课 / 下课时间：走日程那套滚轮，不再弹系统转盘
+      const pick = e.target.closest('.srow__time--pick');
+      if (pick) { openRowClock(parseInt(pick.dataset.i, 10), pick.dataset.tf); return; }
+
       const del = e.target.closest('[data-del]');
       if (del) {
         rows.splice(parseInt(del.dataset.del, 10), 1);

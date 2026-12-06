@@ -363,6 +363,19 @@ ok(cssSrc.includes('.time-chip'), '时间胶囊样式');
 ok(appSrc.includes('Schedule.timePickOpen'), '原生返回键优先关闭滚轮');
 ok(appSrc.includes('Schedule.closeTimePick()'), '返回键关闭滚轮后不误关面板');
 
+describe('时间滚轮：识别结果页同款');
+const ocrSrc = fs.readFileSync(path.join(ROOT, 'www/js/ocr.js'), 'utf8');
+ok(!/type="time"/.test(ocrSrc), '识别结果页不再有原生 time 输入');
+ok(ocrSrc.includes('srow__time--pick'), '上课 / 下课时间改为可点击格');
+ok(ocrSrc.includes('data-tf="start"') && ocrSrc.includes('data-tf="end"'), '两个时间格带 data-tf 标记');
+ok(ocrSrc.includes('function openRowClock'), '结果页时间统一走 openRowClock');
+ok(ocrSrc.includes('api.openClock') || ocrSrc.includes('Schedule.openClock'), '复用日程滚轮 openClock');
+ok(ocrSrc.includes('function paintRowClock'), '确认后把新时间画回行内');
+ok(!ocrSrc.includes("f === 'start'"), '旧的 time 输入分支已移除');
+ok(ocrSrc.includes('r.end - r.start === COURSE_MIN'), '默认课时（110 分钟）仍跟着开始时间走');
+ok(schedSrc.includes('openClock: openClock'), 'Schedule 导出 openClock 供复用');
+ok(cssSrc.includes('.srow__time--pick'), '结果页时间格样式已补齐');
+
 /* ---------------- 输出 ---------------- */
 const total = pass + fails.length;
 if (fails.length) {

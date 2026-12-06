@@ -1170,6 +1170,7 @@
       const el = U.$('#timePick');
       return !!(el && el.classList.contains('is-open'));
     },
-    closeTimePick: closeClock
+    closeTimePick: closeClock,
+    openClock: openClock
   };
 })(window);

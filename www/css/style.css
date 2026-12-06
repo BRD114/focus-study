@@ -2375,6 +2375,17 @@ body.is-dragging .task { cursor: grabbing; }
   font-variant-numeric: tabular-nums;
 }
 .srow__dash { color: var(--ink-3); font-size: 10px; }
+/* 结果页时间格：按钮形态，点开日程那套滚轮（外观与旧输入框一致） */
+.srow__time--pick {
+  appearance: none; -webkit-appearance: none;
+  text-align: center;
+  padding: 3px 6px;
+  line-height: 1.45;
+  color: var(--ink);
+  font-weight: 600;
+  transition: background .15s var(--ease), transform .12s var(--ease);
+}
+.srow__time--pick:active { background: var(--surface-3); transform: scale(.97); }
 .srow__del {
   width: 26px; height: 26px;
   display: grid; place-items: center;
